@@ -1,3 +1,11 @@
+## Co nowego w 0.7.1
+- **Suwak skali interfejsu** (Ustawienia → Wygląd) nie ucieka już spod kursora: podczas przeciągania zmienia się tylko liczba %, a nowa skala wchodzi po puszczeniu myszy. Tak samo działa suwak rozmiaru tekstu. Strzałki na klawiaturze zmieniają skalę od razu.
+- **Wąskie okna i duża skala**: przyciski wyboru (motyw, gęstość, skala) zawijają się w równe rzędy bez dziur, a liczby w nagłówku portfela przechodzą do nowej linii zamiast wychodzić poza ekran.
+- **Import i synchronizacja** nie zamrażają już okna na czas odszyfrowania pliku i zapisu do bazy.
+- **macOS**: skróty Alt (Option) + 1…4, H i B działają.
+- **Bezpieczeństwo**: zaktualizowane biblioteki `url` i `cookie` (znane podatności).
+- **Do wiedzenia**: poprawkę suwaka sprawdzono na Linuksie, nie na Windowsie, Androidzie ani Macu.
+
 ## Co nowego w 0.7.0
 - **macOS**: pierwszy instalator `.dmg` (jeden plik dla Intela i Apple Silicon).
 - **Kod jest publiczny** do wglądu (wszystkie prawa zastrzeżone), z README i zrzutami ekranu.
