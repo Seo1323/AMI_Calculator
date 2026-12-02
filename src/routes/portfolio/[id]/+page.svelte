@@ -555,7 +555,8 @@
 	}
 	.kpis {
 		display: flex;
-		gap: calc(var(--space) * 2);
+		flex-wrap: wrap;
+		gap: var(--space) calc(var(--space) * 2);
 	}
 	.kpis div {
 		display: flex;
