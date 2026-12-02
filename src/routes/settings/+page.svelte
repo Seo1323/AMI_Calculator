@@ -29,6 +29,17 @@
 	let importMode: ImportMode = $state('replace');
 	let messages: string[] = $state([]);
 	let error = $state('');
+	// Value shown while a size slider is dragged. Applied on release: applying it live rescales the
+	// slider under the pointer, so the thumb runs away and the value jumps.
+	let drag: { uiScale?: number; fontScale?: number } = $state({});
+	const dragged = (key: 'uiScale' | 'fontScale') => ({
+		value: settings[key],
+		oninput: (e: Event) => (drag[key] = +(e.currentTarget as HTMLInputElement).value),
+		onchange: (e: Event) => {
+			settings[key] = +(e.currentTarget as HTMLInputElement).value;
+			drag[key] = undefined;
+		}
+	});
 
 	onMount(async () => {
 		if (!isTauri()) return;
@@ -183,13 +194,13 @@
 		</div>
 
 		<div class="field">
-			<span>{t('settings.uiScale')} ({Math.round(settings.uiScale * 100)}%)</span>
+			<span>{t('settings.uiScale')} ({Math.round((drag.uiScale ?? settings.uiScale) * 100)}%)</span>
 			<input
 				type="range"
 				min={UI_SCALE_MIN}
 				max={UI_SCALE_MAX}
 				step="0.05"
-				bind:value={settings.uiScale}
+				{...dragged('uiScale')}
 				aria-label={t('settings.uiScale')}
 			/>
 			<div class="segmented" role="group" aria-label={t('settings.uiScale')}>
@@ -201,8 +212,8 @@
 		</div>
 
 		<label class="field">
-			{t('settings.fontScale')} ({Math.round(settings.fontScale * 100)}%)
-			<input type="range" min="0.8" max="1.4" step="0.05" bind:value={settings.fontScale} />
+			{t('settings.fontScale')} ({Math.round((drag.fontScale ?? settings.fontScale) * 100)}%)
+			<input type="range" min="0.8" max="1.4" step="0.05" {...dragged('fontScale')} />
 		</label>
 
 		<label class="field">
@@ -497,8 +508,13 @@
 		border-radius: calc(var(--radius) * 0.7);
 		overflow: hidden;
 		width: fit-content;
+		max-width: 100%;
+		/* 1px gaps show the border colour, so wrapped rows read as a grid */
+		gap: 1px;
+		background: var(--border);
 	}
 	.segmented button {
+		flex: 1 1 auto;
 		border: none;
 		background: var(--surface-2);
 		padding: calc(var(--space) * 0.4) calc(var(--space) * 0.9);
