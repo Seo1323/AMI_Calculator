@@ -110,3 +110,20 @@ test('bond calendar: yearly periods before maturity, maturity in the window, sor
 	const last = bondEvents([{ symbol: 'TOS1229', startDate: '2026-12-15', maturityDate: '2029-12-15' }], '2029-01-01', 12);
 	assert.deepEqual(last.map((e) => e.kind), ['maturity']);
 });
+
+test('bondEvents keeps events on the window edges and drops a period on the maturity day', () => {
+	const ev = bondEvents(
+		[
+			// matures exactly on the last day of the window; its 1st anniversary is that same day
+			{ symbol: 'ROS1227', startDate: '2026-12-10', maturityDate: '2027-12-10' },
+			// matures one day after the window ends
+			{ symbol: 'TOS1227', startDate: '2024-12-11', maturityDate: '2027-12-11' }
+		],
+		'2026-12-10',
+		12
+	);
+	assert.deepEqual(
+		ev.map((e) => `${e.date} ${e.kind} ${e.symbol}`),
+		['2026-12-11 period TOS1227', '2027-12-10 maturity ROS1227']
+	);
+});
