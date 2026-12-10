@@ -83,6 +83,11 @@ impl Entity for Portfolio {
         require(
             self.plan_day.is_none_or(|d| (1..=28).contains(&d)),
             "plan day must be between 1 and 28",
+        )?;
+        // one without the other would leave the plan silently off
+        require(
+            self.plan_amount.is_some() == self.plan_day.is_some(),
+            "a plan needs both an amount and a day",
         )
     }
 }

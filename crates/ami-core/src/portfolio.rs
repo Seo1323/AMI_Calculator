@@ -344,9 +344,14 @@ fn load(store: &Store, portfolio_id: Uuid) -> Result<Inputs> {
             .map(|t| (t.instrument_id, t.target_percent))
             .collect(),
         quotes,
+        // a buy dated in the future has not happened yet, so it pays no plan date
         last_buy: trades
             .iter()
-            .filter(|t| t.side == TradeSide::Buy && t.meta.deleted_at.is_none())
+            .filter(|t| {
+                t.side == TradeSide::Buy
+                    && t.meta.deleted_at.is_none()
+                    && t.date <= chrono::Local::now().date_naive()
+            })
             .map(|t| t.date)
             .max(),
         flows: cash_flows(
@@ -2128,6 +2133,9 @@ mod tests {
             st(Some(d(12, 10)), jan).next_date,
             NaiveDate::from_ymd_opt(2027, 1, 10).unwrap()
         );
+        // on the plan day itself: due until bought that day
+        assert!(st(Some(d(4, 10)), d(5, 10)).due);
+        assert_eq!(st(Some(d(5, 10)), d(5, 10)).next_date, d(6, 10));
         // a day no month has is refused rather than guessed
         assert_eq!(plan_status(dec!(1), 31, None, d(2, 1)), None);
     }
@@ -2137,6 +2145,10 @@ mod tests {
         let f = fixture();
         let mut p = f.portfolio.clone();
         for (amount, day) in [
+            (Some(dec!(500)), Some(0)),
+            (Some(MAX_AMOUNT + dec!(1)), Some(10)),
+            (Some(dec!(500)), None),
+            (None, Some(10)),
             (Some(dec!(500)), Some(29)),
             (Some(dec!(0)), Some(10)),
             (Some(dec!(-1)), Some(10)),
@@ -2178,5 +2190,32 @@ mod tests {
         assert_eq!(dash.bonds.len(), 1);
         assert_eq!(dash.bonds[0].symbol, held.symbol);
         assert_eq!(dash.bonds[0].maturity_date, held.maturity_date);
+    }
+
+    #[test]
+    fn only_a_past_buy_pays_the_plan() {
+        let f = fixture(); // the fixture's only trade is a buy on 2026-01-01
+        let today = chrono::Local::now().date_naive();
+        let mut p = f.portfolio.clone();
+        p.plan_amount = Some(dec!(100));
+        p.plan_day = Some(1);
+        f.store.save(p).unwrap();
+        let due = |store: &Store| view(store, f.portfolio.meta.id).unwrap().plan.unwrap().due;
+        // a sale on the plan date is not a contribution
+        let latest = plan_date(today, 0, 1).unwrap();
+        let mut sell = trade(f.etf.meta.id, 1, TradeSide::Sell, dec!(1), dec!(100));
+        (sell.date, sell.portfolio_id) = (latest, f.portfolio.meta.id);
+        f.store.save_trade(sell).unwrap();
+        assert!(due(&f.store) || latest <= NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+        // neither is a buy dated in the future
+        let mut later = trade(f.etf.meta.id, 1, TradeSide::Buy, dec!(1), dec!(100));
+        (later.date, later.portfolio_id) = (today + chrono::Duration::days(40), f.portfolio.meta.id);
+        f.store.save_trade(later).unwrap();
+        assert!(due(&f.store) || latest <= NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+        // a buy on the plan date pays it
+        let mut buy = trade(f.etf.meta.id, 1, TradeSide::Buy, dec!(1), dec!(100));
+        (buy.date, buy.portfolio_id) = (latest, f.portfolio.meta.id);
+        f.store.save_trade(buy).unwrap();
+        assert!(!due(&f.store));
     }
 }

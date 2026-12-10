@@ -18,6 +18,12 @@ test('monthly contributions are counted as invested and grow', () => {
 	assert.ok(Math.abs(f.years[1].expected - 2400) < 1e-6);
 });
 
+test('a contribution is put in at the start of the month and grows that month', () => {
+	// 12.6825% a year is 1% a month: 100 x (1.01 + ... + 1.01^12) = 1280.93 (at month end it would be 1268.25)
+	const f = forecast({ ...base, start: 0, monthly: 100, returnPercent: 12.6825, years: 1 });
+	assert.ok(Math.abs(f.years[0].expected - 1280.93) < 0.05, String(f.years[0].expected));
+});
+
 test('volatility spreads the outcomes around the median, the same way for the same seed', () => {
 	const a = forecast({ ...base, volatilityPercent: 15 });
 	const b = forecast({ ...base, volatilityPercent: 15 });
@@ -29,6 +35,8 @@ test('volatility spreads the outcomes around the median, the same way for the sa
 });
 
 test('goal: months until the expected path reaches it and the chance at the end', () => {
+	assert.equal(forecast(base).goalChance, null);
+	assert.equal(forecast({ ...base, goal: 15000 }).goalMonths, 72); // 1.07^6 = 1.5007
 	const f = forecast({ ...base, goal: 20000 });
 	// 1.07^t = 2 -> about 10.24 years: not within 10
 	assert.equal(f.goalMonths, null);

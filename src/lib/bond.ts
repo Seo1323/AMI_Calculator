@@ -107,7 +107,7 @@ export function localDate(iso: string): Date | null {
 }
 
 /** Series whose interest period is a year: a new period starts (new rate or capitalization) on each anniversary. */
-const YEARLY = ['TOS', 'COI', 'ROS', 'EDO', 'ROD'];
+const YEARLY = ['DOS', 'TOS', 'COI', 'ROS', 'EDO', 'ROD'];
 
 export interface BondEvent {
 	date: string;

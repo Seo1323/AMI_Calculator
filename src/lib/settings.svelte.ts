@@ -132,11 +132,15 @@ function sanitize(raw: unknown): Partial<Settings> {
 	oneOf('darkStyle', DARK_STYLES);
 	oneOf('contentWidth', CONTENT_WIDTHS);
 	if (out.perfMode !== undefined) out.perfMode = asPerfMode(out.perfMode);
-	for (const k of ['inflationPercent', 'ikeLimit', 'ikzeLimit', 'forecastMonthly', 'forecastVolatility', 'forecastGoal'] as const) {
+	for (const k of ['inflationPercent', 'ikeLimit', 'ikzeLimit', 'forecastMonthly', 'forecastGoal'] as const) {
 		if (out[k] !== undefined && !(Number.isFinite(out[k]) && out[k] >= 0 && out[k] <= 1e12)) delete out[k];
 	}
 	if (out.forecastReturn !== undefined && !(Number.isFinite(out.forecastReturn) && out.forecastReturn > -100 && out.forecastReturn <= 100)) delete out.forecastReturn;
-	if (out.forecastYears !== undefined && !(Number.isInteger(out.forecastYears) && out.forecastYears >= 1 && out.forecastYears <= 60)) delete out.forecastYears;
+	if (out.forecastVolatility !== undefined && !(Number.isFinite(out.forecastVolatility) && out.forecastVolatility >= 0 && out.forecastVolatility <= 100)) delete out.forecastVolatility;
+	if (out.forecastYears !== undefined) {
+		if (Number.isFinite(out.forecastYears) && out.forecastYears >= 1 && out.forecastYears <= 60) out.forecastYears = Math.round(out.forecastYears);
+		else delete out.forecastYears;
+	}
 	if (out.bondMonths !== undefined && ![3, 6, 12, 24, 60].includes(out.bondMonths)) delete out.bondMonths;
 	// Start pages of the removed budget/reports sections go back to the dashboard.
 	if (!['/', '/portfolio', '/rebalance'].includes(out.startPage ?? '/')) out.startPage = '/';
@@ -176,6 +180,10 @@ export async function hydrateSettings() {
 
 export function saveSettings() {
 	const snapshot = $state.snapshot(settings);
+	// A cleared number field holds null while it is being retyped: save the default, not the null.
+	for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) {
+		if (typeof DEFAULTS[k] === 'number' && !Number.isFinite(snapshot[k])) (snapshot as Record<string, unknown>)[k] = DEFAULTS[k];
+	}
 	try {
 		localStorage.setItem(KEY, JSON.stringify(snapshot));
 	} catch {

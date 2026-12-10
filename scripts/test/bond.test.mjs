@@ -89,7 +89,10 @@ test('bond calendar: yearly periods before maturity, maturity in the window, sor
 			{ symbol: 'EDO1135', startDate: '2025-11-01', maturityDate: '2035-11-01' },
 			{ symbol: 'OTS0227', startDate: '2026-11-01', maturityDate: '2027-02-01' },
 			{ symbol: 'COI0328', startDate: '2024-03-15', maturityDate: '2028-03-15' },
-			{ symbol: 'X', startDate: null, maturityDate: null }
+			{ symbol: 'X', startDate: null, maturityDate: null },
+			// a monthly-coupon series has no yearly period, an event today is still listed
+			{ symbol: 'DOR1228', startDate: '2026-12-20', maturityDate: '2028-12-20' },
+			{ symbol: 'ROR1226', startDate: '2025-12-10', maturityDate: '2026-12-10' }
 		],
 		'2026-12-10',
 		12
@@ -97,6 +100,7 @@ test('bond calendar: yearly periods before maturity, maturity in the window, sor
 	assert.deepEqual(
 		ev.map((e) => [e.date, e.kind, e.symbol]),
 		[
+			['2026-12-10', 'maturity', 'ROR1226'],
 			['2027-02-01', 'maturity', 'OTS0227'],
 			['2027-03-15', 'period', 'COI0328'],
 			['2027-11-01', 'period', 'EDO1135']

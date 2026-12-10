@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { ask } from '$lib/confirm';
 	import { t, fmtMoney, fmtNumber, fmtDay, errorText } from '$lib/i18n/index.svelte';
 	import { db } from '$lib/db';
@@ -141,10 +142,11 @@
 				name: detailsForm.name.trim(),
 				tolerancePercent: toDecimal(detailsForm.tolerance),
 				accountType: detailsForm.accountType,
-				// an empty or zero amount switches the plan off
-				...(Number(toDecimal(detailsForm.planAmount)) > 0
-					? { planAmount: toDecimal(detailsForm.planAmount), planDay: detailsForm.planDay }
-					: { planAmount: null, planDay: null })
+				// an empty amount switches the plan off; anything else is checked by the backend (an
+				// unreadable or non-positive amount is an error, not a silently removed plan)
+				...(detailsForm.planAmount.trim() === ''
+					? { planAmount: null, planDay: null }
+					: { planAmount: toDecimal(detailsForm.planAmount), planDay: detailsForm.planDay })
 			});
 			editingDetails = false;
 			result = null;
@@ -197,7 +199,8 @@
 	$effect(() => {
 		if (view?.plan && !planOpened && page.url.searchParams.get('plan') === '1') {
 			planOpened = true;
-			usePlan(view.plan.amount);
+			const amount = view.plan.amount;
+			untrack(() => usePlan(amount)); // the calculation reads the form, which must not re-run this effect
 		}
 	});
 
