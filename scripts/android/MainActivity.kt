@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 // working after a restart, so the file is picked here with a persistable grant.
 private const val MAX_FILE_BYTES = 32 * 1024 * 1024 // same limit as ami_core::sync::MAX_FILE_BYTES
 // The only pages the bridge opens (same prefix as src-tauri/src/update.rs).
-private const val RELEASES_PAGE = "https://github.com/Seo1323/AMI_Calculator-releases/releases/"
+private const val RELEASES_PAGE = "https://github.com/Seo1323/AMI_Calculator/releases/"
 
 class MainActivity : TauriActivity() {
   private var web: WebView? = null

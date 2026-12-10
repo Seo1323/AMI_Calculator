@@ -1,3 +1,6 @@
+## Co nowego w 0.8.1
+- **Sprawdzanie aktualizacji** (Ustawienia → O aplikacji) pyta teraz główne repozytorium aplikacji, w którym pojawia się każde wydanie, i stamtąd otwiera stronę pobierania. Starsze wersje (do 0.8.0) pytają nadal osobne repozytorium z kopiami wydań.
+
 ## Co nowego w 0.8.0
 - **Stopa zwrotu z uwzględnieniem wpłat** (XIRR, czyli roczna stopa zwrotu z uwzględnieniem terminów wpłat) na pulpicie i w każdym portfelu, także **realnie po inflacji** (inflację ustawisz w Ustawieniach → Finanse). Przy historii krótszej niż rok widać zwrot za okres, nie roczny.
 - **Limity IKE i IKZE**: ile wpłacono w tym roku i ile zostało do limitu (domyślnie limity na 2026, do zmiany w Ustawieniach).
