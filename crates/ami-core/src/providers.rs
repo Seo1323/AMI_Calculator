@@ -416,10 +416,23 @@ fn offer_field(html: &str, label: &str) -> Option<String> {
 /// First decimal number in `s`, accepting a comma: `"100,00 zł"` gives 100.00.
 fn first_number(s: &str) -> Option<Decimal> {
     let start = s.find(|c: char| c.is_ascii_digit())?;
-    let number: String = s[start..]
-        .chars()
-        .take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
-        .collect();
+    let chars: Vec<char> = s[start..].chars().collect();
+    let mut number = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if c.is_ascii_digit() || c == ',' || c == '.' {
+            number.push(c);
+            continue;
+        }
+        // "1 000,00": a space (also no-break) before exactly three digits, in the whole part, groups thousands
+        let group = chars
+            .get(i + 1..i + 4)
+            .is_some_and(|g| g.iter().all(char::is_ascii_digit))
+            && !chars.get(i + 4).is_some_and(char::is_ascii_digit);
+        if matches!(c, ' ' | '\u{a0}' | '\u{202f}') && group && !number.contains([',', '.']) {
+            continue;
+        }
+        break;
+    }
     Decimal::from_str(
         number
             .trim_end_matches([',', '.'])
@@ -913,6 +926,15 @@ mod tests {
         assert_eq!(first_number("100,00 zł"), Some(dec!(100.00)));
         assert_eq!(first_number("od 2.5% do 3"), Some(dec!(2.5)));
         assert_eq!(first_number("brak"), None);
+        assert_eq!(first_number("1 000,00 zł"), Some(dec!(1000.00)));
+        assert_eq!(
+            first_number("1\u{a0}234\u{202f}567,5"),
+            Some(dec!(1234567.5))
+        );
+        // a space is not a separator after the decimal part or before other than three digits
+        assert_eq!(first_number("100,00 200"), Some(dec!(100.00)));
+        assert_eq!(first_number("12 miesięcy"), Some(dec!(12)));
+        assert_eq!(first_number("5 1000"), Some(dec!(5)));
     }
 
     // Real blocks of the live site (captured 2026-11-19), so the markup assumptions are not only mine.
