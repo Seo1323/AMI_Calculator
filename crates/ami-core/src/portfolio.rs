@@ -2209,7 +2209,8 @@ mod tests {
         assert!(due(&f.store) || latest <= NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
         // neither is a buy dated in the future
         let mut later = trade(f.etf.meta.id, 1, TradeSide::Buy, dec!(1), dec!(100));
-        (later.date, later.portfolio_id) = (today + chrono::Duration::days(40), f.portfolio.meta.id);
+        (later.date, later.portfolio_id) =
+            (today + chrono::Duration::days(40), f.portfolio.meta.id);
         f.store.save_trade(later).unwrap();
         assert!(due(&f.store) || latest <= NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
         // a buy on the plan date pays it
