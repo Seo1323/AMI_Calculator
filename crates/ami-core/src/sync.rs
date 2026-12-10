@@ -54,7 +54,7 @@ pub const MAX_FILE_BYTES: usize = 32 << 20;
 const FUTURE_TOLERANCE_DAYS: i64 = 1;
 
 /// Records, prices and rates win by date, so one dated far ahead would win every later merge.
-fn dated_in_the_future(data: &DataSet) -> bool {
+pub fn dated_in_the_future(data: &DataSet) -> bool {
     let limit = chrono::Utc::now() + chrono::Duration::days(FUTURE_TOLERANCE_DAYS);
     let micros = limit.timestamp_micros();
     versions(data).values().any(|&v| v > micros)
@@ -150,6 +150,17 @@ mod tests {
     use crate::money::Currency;
     use rust_decimal_macros::dec;
     use std::{thread::sleep, time::Duration};
+
+    #[test]
+    fn records_and_quotes_dated_ahead_are_flagged_a_day_of_slack_is_not() {
+        let mut data = DataSet::default();
+        let mut p = portfolio("A");
+        p.meta.updated_at = chrono::Utc::now() + chrono::Duration::hours(20);
+        data.portfolios.push(p);
+        assert!(!dated_in_the_future(&data));
+        data.portfolios[0].meta.updated_at = chrono::Utc::now() + chrono::Duration::days(3);
+        assert!(dated_in_the_future(&data));
+    }
 
     fn portfolio(name: &str) -> Portfolio {
         Portfolio {
