@@ -290,6 +290,14 @@ async fn import_json(
     mode: ImportMode,
 ) -> CmdResult<ImportReport> {
     let bundle = ExportBundle::from_json(&contents)?;
+    // once stored, such a record would win every later sync merge and block the sync file
+    if ami_core::sync::dated_in_the_future(&bundle.data) {
+        return Err(CoreError::Validation(
+            "the file has records dated in the future: check the clock of the device that exported it"
+                .into(),
+        )
+        .into());
+    }
     let mut store = state.store();
     let backup = backup_now(&store, &state.data_dir.join(BACKUPS_DIR), "before-import")?;
     let stats = store.import_data(&bundle.data, mode)?;
