@@ -469,6 +469,11 @@ fn build_view(inp: Inputs) -> PortfolioView {
         // price x FX rate x quantity can pass Decimal's range even when each is within MAX_AMOUNT
         let value = unit.and_then(|p| p.checked_mul(h.quantity));
         let cost_base = inp.to_base(h.cost, &instrument.currency);
+        // a held position whose cost cannot be converted has no gain: say which rate is missing
+        let cost_currency = instrument.currency.to_string();
+        if cost_base.is_none() && !h.quantity.is_zero() && !missing_rates.contains(&cost_currency) {
+            missing_rates.push(cost_currency);
+        }
         positions.push(PositionView {
             avg_cost: (!h.quantity.is_zero()).then(|| (h.cost / h.quantity).round_dp(6)),
             price: quote.map(|q| q.price),
@@ -1127,6 +1132,23 @@ mod tests {
             return_12m_percent: None,
             dividend_yield_percent: None,
         }
+    }
+
+    #[test]
+    fn a_cost_in_a_currency_without_a_rate_is_reported() {
+        let f = fixture(); // VWCE is bought in EUR, there is no EUR rate yet
+        f.store
+            .set_quote(&quote(f.etf.meta.id, dec!(500), "PLN"))
+            .unwrap();
+        let v = view(&f.store, f.portfolio.meta.id).unwrap();
+        let etf = v
+            .positions
+            .iter()
+            .find(|p| p.instrument.meta.id == f.etf.meta.id)
+            .unwrap();
+        assert!(etf.value.is_some());
+        assert!(etf.gain.is_none());
+        assert_eq!(v.missing_rates, ["EUR"]);
     }
 
     #[test]
