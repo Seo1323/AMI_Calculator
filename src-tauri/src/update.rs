@@ -1,5 +1,5 @@
-//! "Check for updates": asks the public releases repository (the main repository is private, so
-//! GitHub's API would answer 404 without a login) and opens its download page in the browser.
+//! "Check for updates": asks the main repository (public since 0.7.0, so GitHub's API answers
+//! without a login) and opens its download page in the browser.
 //!
 //! shortcut: a manual check against GitHub's unauthenticated API (60 requests an hour per address)
 //! that opens a page, not an installer; upgrade to a signed in-app updater once releases are signed
@@ -7,9 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
-const REPO: &str = "Seo1323/AMI_Calculator-releases";
+const REPO: &str = "Seo1323/AMI_Calculator";
 /// Only pages below this prefix may be opened or reported.
-const PAGE_PREFIX: &str = "https://github.com/Seo1323/AMI_Calculator-releases/releases/";
+const PAGE_PREFIX: &str = "https://github.com/Seo1323/AMI_Calculator/releases/";
 
 #[derive(Deserialize)]
 struct Release {
@@ -112,11 +112,12 @@ mod tests {
     }
 
     #[test]
-    fn only_pages_of_the_releases_repository_may_be_opened() {
+    fn only_release_pages_of_the_main_repository_may_be_opened() {
         assert!(page_allowed(&format!("{PAGE_PREFIX}tag/v0.6.1")));
         for bad in [
             "https://github.com/Seo1323/other/releases/tag/v1",
-            "http://github.com/Seo1323/AMI_Calculator-releases/releases/tag/v1",
+            "http://github.com/Seo1323/AMI_Calculator/releases/tag/v1",
+            "https://github.com/Seo1323/AMI_Calculator-releases/releases/tag/v1",
             "javascript:alert(1)",
             "file:///etc/passwd",
             &format!("{PAGE_PREFIX}tag/v1 --flag"),
