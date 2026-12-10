@@ -75,9 +75,22 @@ pub fn parse_nbp_table(body: &str) -> Result<Vec<NbpRate>> {
 
 // ---------- Yahoo Finance ----------
 
+/// Brokers (e.g. XTB) write `ISAC.UK`, `AAPL.US`, `PKN.PL`; Yahoo knows these as `ISAC.L`, `AAPL`, `PKN.WA`.
+fn yahoo_symbol(symbol: &str) -> String {
+    let s = symbol.trim();
+    match s.rsplit_once('.') {
+        Some((base, suffix)) if !base.is_empty() => match suffix.to_ascii_uppercase().as_str() {
+            "UK" => format!("{base}.L"),
+            "US" => base.to_string(),
+            "PL" => format!("{base}.WA"),
+            _ => s.to_string(),
+        },
+        _ => s.to_string(),
+    }
+}
+
 pub fn yahoo_url(symbol: &str) -> String {
-    let encoded: String = symbol
-        .trim()
+    let encoded: String = yahoo_symbol(symbol)
         .bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'^' | b'=' => {
@@ -545,6 +558,16 @@ mod tests {
             "https://query1.finance.yahoo.com/v8/finance/chart/PKN.WA?range=1y&interval=1d&events=div"
         );
         assert!(yahoo_url("A B/C").contains("A%20B%2FC"));
+    }
+
+    #[test]
+    fn broker_suffixes_map_to_yahoo() {
+        assert_eq!(yahoo_symbol("ISAC.UK"), "ISAC.L");
+        assert_eq!(yahoo_symbol(" aapl.us "), "aapl");
+        assert_eq!(yahoo_symbol("PKN.PL"), "PKN.WA");
+        assert_eq!(yahoo_symbol("VWCE.DE"), "VWCE.DE");
+        assert_eq!(yahoo_symbol("BRK.B"), "BRK.B");
+        assert_eq!(yahoo_symbol(".UK"), ".UK");
     }
 
     #[test]
