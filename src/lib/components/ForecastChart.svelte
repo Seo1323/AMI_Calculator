@@ -30,12 +30,12 @@
 </script>
 
 <div class="fc">
-	<svg viewBox="0 0 {W} {H}" role="img" aria-label={t('forecast.caption')}>
+	<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label={t('forecast.caption')}>
 		<path d={band} fill="var(--series-1)" opacity="0.15" />
-		<path d={path('invested')} fill="none" stroke="var(--series-2)" stroke-width="2" stroke-dasharray="6 4" />
-		<path d={path('p50')} fill="none" stroke="var(--series-1)" stroke-width="2.5" stroke-linejoin="round" />
+		<path d={path('invested')} fill="none" stroke="var(--series-2)" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
+		<path d={path('p50')} fill="none" stroke="var(--series-1)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
 		{#if goal > 0}
-			<line x1={PAD} x2={W - PAD} y1={sy(goal)} y2={sy(goal)} stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="2 4" />
+			<line x1={PAD} x2={W - PAD} y1={sy(goal)} y2={sy(goal)} stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="2 4" vector-effect="non-scaling-stroke" />
 		{/if}
 	</svg>
 	<div class="axis small muted">
@@ -50,9 +50,10 @@
 </div>
 
 <style>
+	/* fixed height: stretched to the card width the chart would grow taller than the screen */
 	.fc svg {
 		width: 100%;
-		height: auto;
+		height: clamp(160px, 28vh, 260px);
 		display: block;
 	}
 	.axis {
