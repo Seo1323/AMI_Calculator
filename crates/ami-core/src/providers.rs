@@ -75,9 +75,37 @@ pub fn parse_nbp_table(body: &str) -> Result<Vec<NbpRate>> {
 
 // ---------- Yahoo Finance ----------
 
+/// Brokers (e.g. XTB) write the country: `ISAC.UK`, `AAPL.US`, `PKN.PL`, `MC.FR`; Yahoo wants the exchange:
+/// `ISAC.L`, `AAPL`, `PKN.WA`, `MC.PA`. None of these country codes is a Yahoo suffix (checked 2026-12-10;
+/// `.BE` once meant Berlin, which no longer answers), so a Yahoo symbol passes through unchanged.
+fn yahoo_symbol(symbol: &str) -> String {
+    let s = symbol.trim();
+    let Some((base, suffix)) = s.rsplit_once('.').filter(|(b, _)| !b.is_empty()) else {
+        return s.to_string();
+    };
+    let exchange = match suffix.to_ascii_uppercase().as_str() {
+        "US" => return base.to_string(),
+        "UK" => "L",
+        "PL" => "WA",
+        "FR" => "PA",
+        "NL" => "AS",
+        "ES" => "MC",
+        "IT" => "MI",
+        "PT" => "LS",
+        "BE" => "BR",
+        "CH" => "SW",
+        "DK" => "CO",
+        "SE" => "ST",
+        "NO" => "OL",
+        "FI" => "HE",
+        "CZ" => "PR",
+        _ => return s.to_string(),
+    };
+    format!("{base}.{exchange}")
+}
+
 pub fn yahoo_url(symbol: &str) -> String {
-    let encoded: String = symbol
-        .trim()
+    let encoded: String = yahoo_symbol(symbol)
         .bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'^' | b'=' => {
@@ -545,6 +573,20 @@ mod tests {
             "https://query1.finance.yahoo.com/v8/finance/chart/PKN.WA?range=1y&interval=1d&events=div"
         );
         assert!(yahoo_url("A B/C").contains("A%20B%2FC"));
+    }
+
+    #[test]
+    fn broker_suffixes_map_to_yahoo() {
+        assert_eq!(yahoo_symbol("ISAC.UK"), "ISAC.L");
+        assert_eq!(yahoo_symbol(" aapl.us "), "aapl");
+        assert_eq!(yahoo_symbol("PKN.PL"), "PKN.WA");
+        assert_eq!(yahoo_symbol("MC.FR"), "MC.PA");
+        assert_eq!(yahoo_symbol("NOVO-B.DK"), "NOVO-B.CO");
+        assert_eq!(yahoo_symbol("NESN.CH"), "NESN.SW");
+        assert_eq!(yahoo_symbol("VWCE.DE"), "VWCE.DE");
+        assert_eq!(yahoo_symbol("ISAC.L"), "ISAC.L");
+        assert_eq!(yahoo_symbol("BRK.B"), "BRK.B");
+        assert_eq!(yahoo_symbol(".UK"), ".UK");
     }
 
     #[test]
