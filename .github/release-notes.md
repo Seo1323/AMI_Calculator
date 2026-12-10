@@ -1,3 +1,23 @@
+## Co nowego w 0.8.0
+- **Stopa zwrotu z uwzględnieniem wpłat** (XIRR, czyli roczna stopa zwrotu z uwzględnieniem terminów wpłat) na pulpicie i w każdym portfelu, także **realnie po inflacji** (inflację ustawisz w Ustawieniach → Finanse). Przy historii krótszej niż rok widać zwrot za okres, nie roczny.
+- **Limity IKE i IKZE**: ile wpłacono w tym roku i ile zostało do limitu (domyślnie limity na 2026, do zmiany w Ustawieniach).
+- **Podatek od sprzedaży (PIT-38)**: szacunek przychodu, kosztów, dochodu i podatku 19% za wybrany rok, dla rachunków zwykłych. Koszt sprzedanych jednostek liczony jest teraz **metodą FIFO** (najpierw najstarsze zakupy), tak jak w urzędzie skarbowym, także w zysku pozycji i w podatku przy rebalansowaniu.
+- **Plan wpłat**: w portfelu ustawisz miesięczną kwotę i dzień. Pulpit przypomina o terminie, a „Oblicz zakupy” od razu liczy, co dokupić.
+- **Prognoza wartości**: symulacja (Monte Carlo) przyszłej wartości z wpłatami, oczekiwanym zwrotem i zmiennością, z przedziałem wyników, celem i szansą jego osiągnięcia.
+- **Kalendarz obligacji**: kiedy posiadane obligacje zaczynają nowy okres odsetkowy i kiedy jest wykup.
+- **Raport** (nowa pozycja w menu): podsumowanie portfeli, pozycje, PIT-38 i transakcje do wydruku lub zapisu jako PDF oraz eksport pozycji, transakcji i PIT-38 do CSV (Excel, LibreOffice, Arkusze Google).
+- **Symbole z biura maklerskiego**: kursy pobierają się też dla symboli zapisanych jak w XTB (np. `ISAC.UK`, `AAPL.US`, `MC.FR`, `PKN.PL`).
+- **Wersja 0.7.1 nie została opublikowana**, więc ta wersja zawiera też jej zmiany (opis niżej).
+- **Do wiedzenia**: podatek i limity to szacunki. Sprzedaże w obcej walucie są przeliczane po dzisiejszym kursie, a do PIT-38 potrzebny jest kurs NBP z dnia przed transakcją; nie są uwzględniane straty z poprzednich lat. Wpłaty na IKE/IKZE liczone są z transakcji (zakupy minus sprzedaże), bo aplikacja nie zapisuje wpłat gotówki. Sprawdź domyślne limity IKE/IKZE z oficjalnymi. Starsza wersja aplikacji synchronizowana z tą gubi ustawienia planu wpłat, więc zaktualizuj wszystkie urządzenia. Eksport CSV i druk na Androidzie nie były sprawdzone (na Androidzie przycisk druku jest ukryty). Tłumaczenia nowych tekstów (de/es/fr/uk) nie były sprawdzone przez osobę znającą język.
+
+## Co nowego w 0.7.1
+- **Suwak skali interfejsu** (Ustawienia → Wygląd) nie ucieka już spod kursora: podczas przeciągania zmienia się tylko liczba %, a nowa skala wchodzi po puszczeniu myszy. Tak samo działa suwak rozmiaru tekstu. Strzałki na klawiaturze zmieniają skalę od razu.
+- **Wąskie okna i duża skala**: przyciski wyboru (motyw, gęstość, skala) zawijają się w równe rzędy bez dziur, a liczby w nagłówku portfela przechodzą do nowej linii zamiast wychodzić poza ekran.
+- **Import i synchronizacja** nie zamrażają już okna na czas odszyfrowania pliku i zapisu do bazy.
+- **macOS**: skróty Alt (Option) + 1…4, H i B działają.
+- **Bezpieczeństwo**: zaktualizowane biblioteki `url` i `cookie` (znane podatności).
+- **Do wiedzenia**: poprawkę suwaka sprawdzono na Linuksie, nie na Windowsie, Androidzie ani Macu.
+
 ## Co nowego w 0.7.0
 - **macOS**: pierwszy instalator `.dmg` (jeden plik dla Intela i Apple Silicon).
 - **Kod jest publiczny** do wglądu (wszystkie prawa zastrzeżone), z README i zrzutami ekranu.
