@@ -134,15 +134,19 @@ fn bond_client() -> reqwest::Result<reqwest::Client> {
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            let same_host =
-                attempt.previous().first().and_then(|u| u.host_str()) == attempt.url().host_str();
-            if same_host && attempt.previous().len() < 3 {
+            let first = attempt.previous().first();
+            if first.is_some_and(|f| may_follow(f, attempt.url())) && attempt.previous().len() < 3 {
                 attempt.follow()
             } else {
                 attempt.stop()
             }
         }))
         .build()
+}
+
+/// A redirect of the bond offer stays on the first host and never drops from https to http.
+fn may_follow(first: &reqwest::Url, next: &reqwest::Url) -> bool {
+    first.host_str() == next.host_str() && first.scheme() == next.scheme()
 }
 
 /// Symbol (`EDO1136`) from a series page path (`/oferta-obligacji/obligacje-10-letnie-edo/edo1136/`).
@@ -505,6 +509,24 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err, "response too large");
+    }
+
+    #[test]
+    fn a_bond_redirect_keeps_the_host_and_the_scheme() {
+        let u = |s: &str| reqwest::Url::parse(s).unwrap();
+        let first = u("https://www.obligacjeskarbowe.pl/oferta/");
+        assert!(may_follow(
+            &first,
+            &u("https://www.obligacjeskarbowe.pl/edo/")
+        ));
+        assert!(!may_follow(
+            &first,
+            &u("http://www.obligacjeskarbowe.pl/edo/")
+        ));
+        assert!(!may_follow(
+            &first,
+            &u("https://obligacjeskarbowe.pl.evil.example/")
+        ));
     }
 
     #[tokio::test]
