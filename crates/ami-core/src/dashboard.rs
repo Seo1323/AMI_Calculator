@@ -97,11 +97,11 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
             interest_weight += w;
         }
         let complete = v.missing_prices.is_empty() && v.missing_rates.is_empty();
-        if !(complete && v.problem.is_none() && value.is_some()) {
+        if !(complete && v.problem.is_none() && value.is_some() && v.flows.is_some()) {
             flows = None;
         }
         if let Some(all) = flows.as_mut() {
-            for (day, amount) in &v.flows {
+            for (day, amount) in v.flows.iter().flatten() {
                 match convert(*amount, base) {
                     Some(a) => all.push((*day, a)),
                     None => {

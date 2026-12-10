@@ -45,6 +45,8 @@
 				return {
 					type,
 					has: tiles.length > 0,
+					// a missing rate or a broken history leaves the amount unknown: say so instead of counting 0
+					unknown: tiles.some((p) => p.contributedThisYear === null),
 					used: tiles.reduce((sum, p) => sum + Number(p.contributedThisYear ?? 0), 0),
 					limit: type === 'ike' ? settings.ikeLimit : settings.ikzeLimit
 				};
@@ -60,9 +62,11 @@
 		void quotes.version;
 		const year = taxYearChosen;
 		if (!isTauri() || !taxYears.length) return;
+		let stale = false; // a slower answer for a year no longer chosen must not overwrite the current one
 		invoke<TaxYear>('tax_year', { year })
-			.then((y) => (tax = y))
-			.catch((e) => (error = errorText(e)));
+			.then((y) => !stale && (tax = y))
+			.catch((e) => !stale && (error = errorText(e)));
+		return () => (stale = true);
 	});
 </script>
 
@@ -180,7 +184,11 @@
 						<div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(u.percent)} aria-label={t(`account.${l.type}`)}>
 							<span style:width={`${u.percent}%`}></span>
 						</div>
-						<span class="muted small">{t('limits.left', { amount: fmtMoney(u.left, 'PLN') })}</span>
+						{#if l.unknown}
+							<span class="small warn-text">{t('dashboard.incomplete')}</span>
+						{:else}
+							<span class="muted small">{t('limits.left', { amount: fmtMoney(u.left, 'PLN') })}</span>
+						{/if}
 					</div>
 				{/each}
 				<p class="muted small">{t('limits.hint')}</p>

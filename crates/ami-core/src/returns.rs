@@ -19,7 +19,7 @@ pub struct Irr {
 
 /// Annual rate `r` that makes the flows' value at `r` zero. Flows are from the investor's side:
 /// money put in is negative, money taken out (and today's value) positive. None without both signs
-/// or when no rate between -99.99% and +1,000,000% fits.
+/// or when no rate fits (the range is wide because a few days of history annualize to extreme rates).
 pub fn xirr(flows: &[(NaiveDate, f64)]) -> Option<f64> {
     let first = flows.iter().map(|f| f.0).min()?;
     if !(flows.iter().any(|f| f.1 < 0.0) && flows.iter().any(|f| f.1 > 0.0)) {
@@ -31,13 +31,13 @@ pub fn xirr(flows: &[(NaiveDate, f64)]) -> Option<f64> {
             .map(|(d, v)| v / (1.0 + r).powf((*d - first).num_days() as f64 / 365.0))
             .sum()
     };
-    // Bisection: slower than Newton but cannot diverge, and 200 halvings are microseconds.
-    let (mut lo, mut hi) = (-0.9999_f64, 10_000.0_f64);
+    // Bisection: slower than Newton but cannot diverge, and 300 halvings are microseconds.
+    let (mut lo, mut hi) = (-0.999_999_999_f64, 1e9_f64);
     let (f_lo, f_hi) = (npv(lo), npv(hi));
     if !f_lo.is_finite() || !f_hi.is_finite() || f_lo.signum() == f_hi.signum() {
         return None;
     }
-    for _ in 0..200 {
+    for _ in 0..300 {
         let mid = (lo + hi) / 2.0;
         let f = npv(mid);
         if f == 0.0 {
