@@ -9,6 +9,10 @@ test('toUnits reads decimals with a comma or a dot and rejects nonsense', () => 
 	assert.equal(toUnits('12,5'), 1250);
 	assert.equal(toUnits('12.5'), 1250);
 	assert.equal(toUnits(' 7 '), 700);
+	assert.equal(toUnits('0x10'), null);
+	assert.equal(toUnits('1e1'), null);
+	assert.equal(toUnits('.5'), 50);
+	assert.equal(toUnits(12.5), 1250);
 	assert.equal(toUnits('0'), 0);
 	assert.equal(toUnits('100'), 10000);
 	for (const bad of ['', 'abc', '-1', '100.01', '1e3x']) assert.equal(toUnits(bad), null, bad);

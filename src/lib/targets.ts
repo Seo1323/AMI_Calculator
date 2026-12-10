@@ -15,7 +15,8 @@ export interface TargetRow {
 /** "12,5" or "12.5" -> 1250 units; anything unreadable or outside 0-100 gives null. */
 export function toUnits(input: string | number): number | null {
 	const text = String(input).replace(/[\s ]/g, '').replace(',', '.');
-	const n = text === '' ? NaN : Number(text); // Number('') is 0, but an empty field is not a value
+	// plain decimals only (Number('') is 0, Number('0x10') is 16); a number argument is already a value
+	const n = typeof input === 'number' || /^\d*\.?\d+$/.test(text) ? Number(text) : NaN;
 	if (!Number.isFinite(n) || n < 0 || n > 100) return null;
 	return Math.round(n * 100);
 }

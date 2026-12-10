@@ -6,6 +6,7 @@ test('amounts accept comma decimals and spaces, drop junk, zero, negatives and d
 	assert.deepEqual(parseAmounts('500; 1 000; 2000,5'), ['500', '1000', '2000.5']);
 	assert.deepEqual(parseAmounts('abc; 0; -5; ; 100; 100.0'), ['100']);
 	assert.deepEqual(parseAmounts(''), []);
+	assert.deepEqual(parseAmounts('0x10; 1e3; Infinity; 7'), ['7']);
 });
 
 test('at most MAX_AMOUNTS amounts are kept, in typed order', () => {
