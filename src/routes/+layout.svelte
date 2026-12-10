@@ -67,11 +67,12 @@
 		if (ready) startAutoRefresh();
 	});
 
-	type IconName = 'dashboard' | 'portfolio' | 'rebalance' | 'settings';
+	type IconName = 'dashboard' | 'portfolio' | 'rebalance' | 'report' | 'settings';
 	const nav: { href: string; key: MessageKey; icon: IconName }[] = [
 		{ href: '/', key: 'nav.dashboard', icon: 'dashboard' },
 		{ href: '/portfolio', key: 'nav.portfolio', icon: 'portfolio' },
 		{ href: '/rebalance', key: 'nav.rebalance', icon: 'rebalance' },
+		{ href: '/report', key: 'nav.report', icon: 'report' },
 		{ href: '/settings', key: 'nav.settings', icon: 'settings' }
 	];
 

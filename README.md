@@ -19,6 +19,8 @@ Dane na zrzutach są wymyślone.
 - **Kursy online**: NBP (waluty), Yahoo Finance (GPW i giełdy zagraniczne), CoinGecko (krypto). Ceny można też wpisać ręcznie.
 - **Obligacje skarbowe**: po wyborze serii aplikacja podpowiada oprocentowanie pierwszego okresu z oficjalnej oferty Ministerstwa Finansów, liczy datę wykupu i czas do niej.
 - **Stopa zwrotu i podatki**: roczna stopa zwrotu ważona wpłatami (XIRR) i realna po inflacji, wykorzystanie limitów wpłat IKE i IKZE w bieżącym roku, szacunek PIT-38 (przychód, koszty, dochód, podatek) dla rachunków zwykłych.
+- **Planowanie**: miesięczny plan wpłat z przypomnieniem i gotową listą zakupów, prognoza wartości (symulacja Monte Carlo z przedziałem wyników i celem), kalendarz obligacji (nowe okresy odsetkowe i wykupy).
+- **Raport**: podsumowanie portfeli do wydruku lub PDF oraz eksport pozycji, transakcji i zestawienia PIT-38 do CSV.
 - **Pulpit i wykresy**: wartość i zysk wszystkich portfeli, podział aktywów, historia wartości z linią wpłat, średnie oprocentowanie ważone wartością.
 - **Kopia i synchronizacja bez serwera**: wszystko w jednym pliku `.ami` (JSON). Plik możesz trzymać w folderze, który synchronizujesz własną usługą (Syncthing, Dysk Google, OneDrive, Nextcloud), i opcjonalnie zaszyfrować hasłem (Argon2id + XChaCha20-Poly1305).
 - **Personalizacja**: motyw jasny, ciemny i systemowy, kolor akcentu, gęstość, skala i rozmiar tekstu, zaokrąglenia, czcionka, paleta dla daltonistów, tryb prywatny (ukrywa kwoty), konfigurowalny pulpit.

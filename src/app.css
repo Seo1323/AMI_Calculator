@@ -546,3 +546,39 @@ tbody tr:hover {
 	animation: rise 0.28s ease-out both;
 	animation-delay: calc(var(--i, 0) * 40ms);
 }
+
+/* Report printing (Report > Print / PDF): only the sheet, black on white, no app chrome. */
+@media print {
+	nav,
+	.no-print {
+		display: none !important;
+	}
+	html,
+	body,
+	main {
+		background: #fff !important;
+		color: #000 !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		max-width: none !important;
+	}
+	.card,
+	.sheet {
+		box-shadow: none !important;
+		border: none !important;
+		background: none !important;
+	}
+	.table-wrap {
+		overflow: visible !important;
+	}
+	table {
+		font-size: 9pt;
+	}
+	h2,
+	h3 {
+		break-after: avoid;
+	}
+	tr {
+		break-inside: avoid;
+	}
+}
