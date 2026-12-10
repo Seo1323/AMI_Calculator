@@ -32,7 +32,7 @@ def inst(symbol, name, kind, cur, src, price, frac=False, **kw):
 
 
 vwce = inst("VWCE.DE", "Vanguard FTSE All-World UCITS ETF", "etf", "EUR", "yahoo", "135.20")
-bw20 = inst("ETFBW20TR", "Beta ETF WIG20TR", "etf", "PLN", "yahoo", "132.40")
+bw20 = inst("ETFBW20TR.WA", "Beta ETF WIG20TR", "etf", "PLN", "yahoo", "132.40")
 edo = inst("EDO1135", "Obligacje skarbowe EDO1135", "bond", "PLN", "manual", "104.50",
            interestPercent="5.60", capitalization="annual", startDate="2025-11-01", maturityDate="2035-11-01")
 btc = inst("bitcoin", "Bitcoin", "crypto", "USD", "coinGecko", "94000", frac=True)
