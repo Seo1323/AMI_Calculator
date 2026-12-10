@@ -377,9 +377,6 @@
 		font-size: 1.15rem;
 		font-variant-numeric: tabular-nums;
 	}
-	.ret :global(.muted:first-child) {
-		font-size: 0.8rem;
-	}
 	.warn-text {
 		color: var(--warning);
 		font-weight: 600;

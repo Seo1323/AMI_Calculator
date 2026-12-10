@@ -10,7 +10,7 @@
 	const real = $derived(irr.annualized ? realReturn(nominal, settings.inflationPercent) : null);
 </script>
 
-<span class="muted" title={t('return.hint')}>{irr.annualized ? t('return.annual') : t('return.period')}</span>
+<span class="muted label" title={t('return.hint')}>{irr.annualized ? t('return.annual') : t('return.period')}</span>
 <strong class:pos={nominal > 0} class:neg={nominal < 0}>{fmtNumber(irr.percent)}%</strong>
 {#if real !== null}
 	<span class="muted small" title={t('return.realHint', { inflation: fmtNumber(settings.inflationPercent) })}>
@@ -19,6 +19,7 @@
 {/if}
 
 <style>
+	.label,
 	.small {
 		font-size: 0.8rem;
 	}
