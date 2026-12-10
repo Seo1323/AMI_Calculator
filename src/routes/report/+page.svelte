@@ -26,6 +26,7 @@
 	$effect(() => {
 		const currency = settings.baseCurrency;
 		if (!isTauri()) return;
+		let stale = false; // a slower load for an earlier currency must not overwrite this one
 		(async () => {
 			const d = await invoke<Dashboard>('dashboard', { currency });
 			const ids = d.portfolios.map((p) => p.id);
@@ -34,11 +35,14 @@
 				Promise.all(ids.map((id) => invoke<Trade[]>('portfolio_trades', { id }))),
 				db.list<Instrument>('instrument')
 			]);
+			if (stale) return;
+			error = '';
 			dash = d;
 			views = vs;
 			trades = ts.flat().sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
 			symbols = Object.fromEntries(instruments.map((i) => [i.id, i.symbol]));
-		})().catch((e) => (error = errorText(e)));
+		})().catch((e) => !stale && (error = errorText(e)));
+		return () => (stale = true);
 	});
 
 	$effect(() => {
@@ -55,6 +59,11 @@
 	const names = $derived(Object.fromEntries(views.map((v) => [v.portfolio.id, v.portfolio.name])));
 	const shownTrades = $derived(trades.filter((tr) => !only || tr.portfolioId === only));
 	const regularShown = $derived(shown.some((v) => v.portfolio.accountType === 'regular'));
+	// The tax estimate covers all ordinary accounts; with one portfolio chosen, only its own row.
+	const taxRows = $derived(tax ? tax.rows.filter((r) => !only || r.portfolioId === only) : []);
+	const taxTotals = $derived(
+		!tax ? null : !only ? tax : taxRows.length ? { revenue: taxRows[0].revenue, cost: taxRows[0].cost, income: taxRows[0].income } : null
+	);
 	// Android's WebView has no print dialog.
 	const canPrint = typeof window !== 'undefined' && !('AmiSync' in window);
 
@@ -65,8 +74,10 @@
 		saved = '';
 		try {
 			if (!isTauri()) throw { code: 'notInTauri' };
-			const path = await save({ defaultPath: `${name}-${today()}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] });
+			let path = await save({ defaultPath: `${name}-${today()}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] });
 			if (!path) return;
+			// the desktop dialog does not add the extension by itself (an Android content:// URI has none to add)
+			if (!path.startsWith('content:') && !path.toLowerCase().endsWith('.csv')) path += '.csv';
 			await writeTextFile(path, toCsv(rows, decimalComma()));
 			saved = t('report.saved', { path });
 		} catch (e) {
@@ -92,9 +103,9 @@
 		tax &&
 		saveCsv(`ami-pit38-${tax.year}`, [
 			[t('report.portfolio'), t('report.sales'), t('tax.revenue'), t('tax.cost'), t('tax.income')],
-			...tax.rows.map((r) => [r.name, r.sales, r.revenue, r.cost, r.income] as Cell[]),
-			[t('report.total'), null, tax.revenue, tax.cost, tax.income],
-			[t('tax.tax'), null, null, null, tax.tax]
+			...taxRows.map((r) => [r.name, r.sales, r.revenue, r.cost, r.income] as Cell[]),
+			// the tax is owed on all ordinary accounts together, so it is only given for all of them
+			...(only ? [] : [[t('report.total'), null, tax.revenue, tax.cost, tax.income], [t('tax.tax'), null, null, null, tax.tax]])
 		]);
 </script>
 
@@ -104,8 +115,8 @@
 	</header>
 
 	{#if !isTauri()}<div class="notice no-print">{t('common.notInTauri')}</div>{/if}
-	{#if error}<div class="notice error no-print">{error}</div>{/if}
-	{#if saved}<div class="notice no-print">{saved}</div>{/if}
+	{#if error}<div class="notice error no-print" role="alert">{error}</div>{/if}
+	{#if saved}<div class="notice no-print" role="status">{saved}</div>{/if}
 
 	<section class="card stack no-print">
 		<div class="row">
@@ -131,7 +142,7 @@
 			{#if canPrint}<button class="btn primary" onclick={() => window.print()}>{t('report.print')}</button>{/if}
 			<button class="btn" onclick={positionsCsv} disabled={!shown.length}>{t('report.csvPositions')}</button>
 			<button class="btn" onclick={tradesCsv} disabled={!shownTrades.length}>{t('report.csvTrades')}</button>
-			<button class="btn" onclick={taxCsv} disabled={!tax?.rows.length}>{t('report.csvTax', { year })}</button>
+			<button class="btn" onclick={taxCsv} disabled={!taxRows.length}>{t('report.csvTax', { year })}</button>
 		</div>
 		<p class="muted small">{t('report.hint')}</p>
 	</section>
@@ -144,9 +155,9 @@
 			</header>
 
 			<section class="stack">
-				<h3>{t('report.summary')}</h3>
+				<h3 id="r-summary">{t('report.summary')}</h3>
 				<div class="table-wrap">
-					<table>
+					<table aria-labelledby="r-summary">
 						<thead>
 							<tr>
 								<th>{t('report.portfolio')}</th>
@@ -174,13 +185,13 @@
 						{#if !only && views.length > 1}
 							<tfoot>
 								<tr>
-									<th colspan="2">{t('report.total')}</th>
-									<th class="num">{fmtMoney(dash.totalValue, dash.currency)}</th>
-									<th class="num">{fmtMoney(dash.totalGain, dash.currency)}</th>
-									<th class="num">
+									<th scope="row" colspan="2">{t('report.total')}</th>
+									<td class="num">{fmtMoney(dash.totalValue, dash.currency)}</td>
+									<td class="num">{fmtMoney(dash.totalGain, dash.currency)}</td>
+									<td class="num">
 										{dash.moneyReturn ? `${fmtNumber(dash.moneyReturn.percent)}%${dash.moneyReturn.annualized ? ` ${t('report.perYear')}` : ''}` : '—'}
-									</th>
-									<th></th>
+									</td>
+									<td></td>
 								</tr>
 							</tfoot>
 						{/if}
@@ -191,9 +202,9 @@
 			{#each shown as v (v.portfolio.id)}
 				{#if v.positions.length}
 					<section class="stack">
-						<h3>{t('report.positionsOf', { name: v.portfolio.name })}</h3>
+						<h3 id={`r-pos-${v.portfolio.id}`}>{t('report.positionsOf', { name: v.portfolio.name })}</h3>
 						<div class="table-wrap">
-							<table>
+							<table aria-labelledby={`r-pos-${v.portfolio.id}`}>
 								<thead>
 									<tr>
 										<th>{t('report.instrument')}</th>
@@ -229,14 +240,14 @@
 			{#if regularShown && tax}
 				<section class="stack">
 					<h3>{t('report.taxTitle', { year: tax.year })}</h3>
-					{#if tax.rows.length === 0}
+					{#if !taxTotals || (!only && tax.rows.length === 0)}
 						<p class="muted">{t('tax.none')}</p>
 					{:else}
 						<dl class="split">
-							<div><dt>{t('tax.revenue')}</dt><dd>{fmtMoney(tax.revenue, 'PLN')}</dd></div>
-							<div><dt>{t('tax.cost')}</dt><dd>{fmtMoney(tax.cost, 'PLN')}</dd></div>
-							<div><dt>{Number(tax.income) < 0 ? t('tax.loss') : t('tax.income')}</dt><dd>{fmtMoney(tax.income, 'PLN')}</dd></div>
-							<div><dt>{t('tax.tax')}</dt><dd>{fmtMoney(tax.tax, 'PLN')}</dd></div>
+							<div><dt>{t('tax.revenue')}</dt><dd>{fmtMoney(taxTotals.revenue, 'PLN')}</dd></div>
+							<div><dt>{t('tax.cost')}</dt><dd>{fmtMoney(taxTotals.cost, 'PLN')}</dd></div>
+							<div><dt>{Number(taxTotals.income) < 0 ? t('tax.loss') : t('tax.income')}</dt><dd>{fmtMoney(taxTotals.income, 'PLN')}</dd></div>
+							{#if !only}<div><dt>{t('tax.tax')}</dt><dd>{fmtMoney(tax.tax, 'PLN')}</dd></div>{/if}
 						</dl>
 						{#if tax.foreign}<p class="small">{t('tax.foreign')}</p>{/if}
 					{/if}
@@ -246,9 +257,9 @@
 
 			{#if withTrades && shownTrades.length}
 				<section class="stack">
-					<h3>{t('report.trades')}</h3>
+					<h3 id="r-trades">{t('report.trades')}</h3>
 					<div class="table-wrap">
-						<table>
+						<table aria-labelledby="r-trades">
 							<thead>
 								<tr>
 									<th>{t('report.date')}</th>

@@ -18,3 +18,7 @@ test('separators, quotes and line breaks are quoted', () => {
 test('text that a spreadsheet would run as a formula stays text', () => {
 	assert.equal(toCsv([['=HYPERLINK("x")', '@SUM', '-5', '+48 123']], false), '﻿"\'=HYPERLINK(""x"")";\'@SUM;-5;\'+48 123\r\n');
 });
+
+test('a minus and a digit is not enough to count as a number', () => {
+	assert.equal(toCsv([['-1+1|cmd!A0', '-2+3', '-0.5']], true), "﻿'-1+1|cmd!A0;'-2+3;-0,5\r\n");
+});

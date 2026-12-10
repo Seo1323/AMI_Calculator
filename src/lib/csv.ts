@@ -11,9 +11,10 @@ export function toCsv(rows: Cell[][], decimalComma: boolean): string {
 	const cell = (c: Cell) => {
 		if (c === null || c === undefined) return '';
 		let s = String(c);
-		if (decimalComma && (typeof c === 'number' || /^-?\d+(\.\d+)?$/.test(s))) s = s.replace('.', ',');
-		// a leading = + - @ would run as a formula in a spreadsheet: keep text that starts so as text
-		if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s) && !/^-?\d/.test(s)) s = `'${s}`;
+		const numeric = typeof c === 'number' || /^-?\d+(\.\d+)?$/.test(s);
+		if (decimalComma && numeric) s = s.replace('.', ',');
+		// a leading = + - @ would run as a formula in a spreadsheet: anything but a plain number stays text
+		if (!numeric && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
 		return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 	};
 	return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';

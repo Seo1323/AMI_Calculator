@@ -549,8 +549,15 @@ tbody tr:hover {
 
 /* Report printing (Report > Print / PDF): only the sheet, black on white, no app chrome. */
 @media print {
+	:root,
+	:root[data-theme] {
+		--text: #000;
+		--text-muted: #555;
+		--border: #ccc;
+	}
 	nav,
-	.no-print {
+	.no-print,
+	body::before {
 		display: none !important;
 	}
 	html,
