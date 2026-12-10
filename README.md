@@ -15,15 +15,16 @@ Dane na zrzutach są wymyślone.
 ## Co potrafi
 
 - **Portfele** z instrumentami (ETF-y, akcje z GPW i z zagranicy, obligacje skarbowe, krypto, gotówka, lokaty), transakcjami kupna i sprzedaży, średnią ceną zakupu i zyskiem.
-- **Rebalansowanie** do zadanej alokacji: tylko dokupowanie albo pełne, z tolerancją odchylenia. Dla rachunków zwykłych pokazuje **szacowany podatek Belki** od sprzedaży (IKE i IKZE: 0).
+- **Rebalansowanie** do zadanej alokacji: tylko dokupowanie albo pełne, z tolerancją odchylenia. Dla rachunków zwykłych pokazuje **szacowany podatek Belki** od sprzedaży, liczony metodą FIFO (IKE i IKZE: 0).
 - **Kursy online**: NBP (waluty), Yahoo Finance (GPW i giełdy zagraniczne), CoinGecko (krypto). Ceny można też wpisać ręcznie.
 - **Obligacje skarbowe**: po wyborze serii aplikacja podpowiada oprocentowanie pierwszego okresu z oficjalnej oferty Ministerstwa Finansów, liczy datę wykupu i czas do niej.
+- **Stopa zwrotu i podatki**: roczna stopa zwrotu ważona wpłatami (XIRR) i realna po inflacji, wykorzystanie limitów wpłat IKE i IKZE w bieżącym roku, szacunek PIT-38 (przychód, koszty, dochód, podatek) dla rachunków zwykłych.
 - **Pulpit i wykresy**: wartość i zysk wszystkich portfeli, podział aktywów, historia wartości z linią wpłat, średnie oprocentowanie ważone wartością.
 - **Kopia i synchronizacja bez serwera**: wszystko w jednym pliku `.ami` (JSON). Plik możesz trzymać w folderze, który synchronizujesz własną usługą (Syncthing, Dysk Google, OneDrive, Nextcloud), i opcjonalnie zaszyfrować hasłem (Argon2id + XChaCha20-Poly1305).
 - **Personalizacja**: motyw jasny, ciemny i systemowy, kolor akcentu, gęstość, skala i rozmiar tekstu, zaokrąglenia, czcionka, paleta dla daltonistów, tryb prywatny (ukrywa kwoty), konfigurowalny pulpit.
 - **Języki**: polski, English, Deutsch, Español, Français, Українська. Tłumaczenia poza polskim i angielskim zrobił model AI i nie sprawdził ich native speaker, więc błędy są możliwe.
 
-> **To nie jest porada inwestycyjna ani podatkowa.** Podatek to szacunek według średniej ceny zakupu (urząd skarbowy liczy metodą FIFO), bez opłat od sprzedaży i strat z poprzednich lat, więc może się różnić od PIT-38. Kursy z Yahoo Finance pochodzą z nieoficjalnego API i mogą przestać działać. Sprawdzaj wyniki, zanim złożysz zlecenie.
+> **To nie jest porada inwestycyjna ani podatkowa.** Podatek to szacunek metodą FIFO, bez strat z poprzednich lat, a sprzedaż w obcej walucie jest przeliczana po dzisiejszym kursie zamiast kursu NBP z dnia przed transakcją, więc może się różnić od PIT-38. Kursy z Yahoo Finance pochodzą z nieoficjalnego API i mogą przestać działać. Sprawdzaj wyniki, zanim złożysz zlecenie.
 
 ## Pobieranie
 

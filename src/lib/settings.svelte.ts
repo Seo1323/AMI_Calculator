@@ -47,6 +47,11 @@ export interface Settings {
 	refreshMinutes: number;
 	hideAmounts: boolean;
 	dashboardWidgets: string;
+	/** Expected yearly inflation, percent: the real return is shown after it. */
+	inflationPercent: number;
+	/** Yearly contribution limits in PLN (they change every year, so they are editable). */
+	ikeLimit: number;
+	ikzeLimit: number;
 }
 
 export const ACCENTS = ['#0d8477', '#2f6fed', '#c2410c', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#475569'];
@@ -83,7 +88,11 @@ export const DEFAULTS: Settings = {
 	refreshMinutes: 30,
 	hideAmounts: false,
 	/** Comma-separated widget ids in display order; a leading "-" hides one. */
-	dashboardWidgets: 'netWorth,portfolios'
+	dashboardWidgets: 'netWorth,portfolios',
+	inflationPercent: 3,
+	// 2026 limits; the IKZE limit for the self-employed is higher (16 956 zł)
+	ikeLimit: 28260,
+	ikzeLimit: 11304
 };
 
 const KEY = 'ami.settings.v1';
@@ -106,6 +115,9 @@ function sanitize(raw: unknown): Partial<Settings> {
 	oneOf('darkStyle', DARK_STYLES);
 	oneOf('contentWidth', CONTENT_WIDTHS);
 	if (out.perfMode !== undefined) out.perfMode = asPerfMode(out.perfMode);
+	for (const k of ['inflationPercent', 'ikeLimit', 'ikzeLimit'] as const) {
+		if (out[k] !== undefined && !(Number.isFinite(out[k]) && out[k] >= 0 && out[k] <= 1e9)) delete out[k];
+	}
 	// Start pages of the removed budget/reports sections go back to the dashboard.
 	if (!['/', '/portfolio', '/rebalance'].includes(out.startPage ?? '/')) out.startPage = '/';
 	return out;
@@ -177,7 +189,7 @@ export function snapshotSettings(): Settings {
 	return $state.snapshot(settings) as Settings;
 }
 
-export const DASHBOARD_WIDGETS = ['netWorth', 'portfolios'] as const;
+export const DASHBOARD_WIDGETS = ['netWorth', 'portfolios', 'limits', 'tax'] as const;
 export type WidgetId = (typeof DASHBOARD_WIDGETS)[number];
 
 /** Dashboard widgets in display order; unknown ids are dropped, missing ones appended. */

@@ -88,6 +88,12 @@ fn portfolio_history(state: State<'_, AppState>, id: Uuid) -> CmdResult<portfoli
     Ok(portfolio::history(&state.store(), id)?)
 }
 
+/// PIT-38 estimate for sales on ordinary accounts in `year`.
+#[tauri::command]
+fn tax_year(state: State<'_, AppState>, year: i32) -> CmdResult<portfolio::TaxYear> {
+    Ok(portfolio::tax_year(&state.store(), year)?)
+}
+
 #[tauri::command]
 fn portfolio_rebalance(
     state: State<'_, AppState>,
@@ -489,6 +495,7 @@ pub fn run() {
             portfolio_view,
             portfolio_history,
             portfolio_trades,
+            tax_year,
             portfolio_rebalance,
             portfolio_set_targets,
             quote_set,

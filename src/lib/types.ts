@@ -89,8 +89,31 @@ export interface PortfolioView {
 	kindShares: KindShare[];
 	/** Symbols valued at their purchase cost because no price was entered (an estimate). */
 	estimatedPrices: string[];
+	/** Money-weighted return (XIRR); null while a price or rate is missing. */
+	moneyReturn: Irr | null;
+	/** Net money put in this calendar year (IKE/IKZE limit); null when a rate is missing. */
+	contributedThisYear: string | null;
 	/** Set when the trade history is broken: the view is empty, but the trades can still be edited. */
 	problem: { code: string; message: string } | null;
+}
+
+/** Money-weighted return, percent: per year when `annualized`, otherwise over the period so far. */
+export interface Irr {
+	percent: string;
+	annualized: boolean;
+}
+
+/** PIT-38 estimate for one year (amounts in PLN). */
+export interface TaxYear {
+	year: number;
+	rows: { portfolioId: string; name: string; sales: number; revenue: string; cost: string; income: string }[];
+	revenue: string;
+	cost: string;
+	income: string;
+	tax: string;
+	foreign: boolean;
+	missingRates: string[];
+	problems: string[];
 }
 
 /** Accepts "1 234,56" as well as "1234.56". */
@@ -122,6 +145,11 @@ export interface PortfolioTile {
 	needsRebalance: boolean;
 	complete: boolean;
 	hasProblem: boolean;
+	moneyReturn: Irr | null;
+	accountType: AccountType;
+	/** In the portfolio's own currency (`baseCurrency`). */
+	contributedThisYear: string | null;
+	baseCurrency: string;
 	allocation: AllocationSlice[];
 }
 
@@ -130,6 +158,7 @@ export interface Dashboard {
 	totalValue: string;
 	totalGain: string;
 	avgInterestPercent: string | null;
+	moneyReturn: Irr | null;
 	missingRates: string[];
 	portfolios: PortfolioTile[];
 }

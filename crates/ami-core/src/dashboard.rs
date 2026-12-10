@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::Result;
-use crate::model::Portfolio;
+use crate::model::{AccountType, Portfolio};
 use crate::money::{Currency, Money};
 use crate::portfolio;
 use crate::store::Store;
@@ -34,6 +34,12 @@ pub struct PortfolioTile {
     pub complete: bool,
     /// The trade history is broken (see `PortfolioView::problem`); the numbers are left out.
     pub has_problem: bool,
+    /// See `PortfolioView::money_return`.
+    pub money_return: Option<crate::returns::Irr>,
+    pub account_type: AccountType,
+    /// Net money put in this calendar year, in the portfolio's own currency (IKE/IKZE limits are in PLN).
+    pub contributed_this_year: Option<Decimal>,
+    pub base_currency: Currency,
     pub allocation: Vec<AllocationSlice>,
 }
 
@@ -45,6 +51,8 @@ pub struct Dashboard {
     pub total_gain: Decimal,
     /// Mean of the manual interest rates across all portfolios, weighted by value.
     pub avg_interest_percent: Option<Decimal>,
+    /// Money-weighted return of all portfolios together; None unless every portfolio is fully valued.
+    pub money_return: Option<crate::returns::Irr>,
     /// Currencies that could not be converted (their amounts are left out).
     pub missing_rates: Vec<String>,
     pub portfolios: Vec<PortfolioTile>,
@@ -72,6 +80,8 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
     let mut total_gain = Decimal::ZERO;
     let (mut interest_sum, mut interest_weight) = (Decimal::ZERO, Decimal::ZERO);
     let mut tiles = Vec::new();
+    // All money put in, in the dashboard currency; None once any portfolio cannot be counted whole.
+    let mut flows: Option<Vec<(chrono::NaiveDate, Decimal)>> = Some(Vec::new());
     let mut list = store.list::<Portfolio>()?;
     list.sort_by(|a, b| a.name.cmp(&b.name));
     for p in list {
@@ -86,6 +96,21 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
             interest_sum += rate * w;
             interest_weight += w;
         }
+        let complete = v.missing_prices.is_empty() && v.missing_rates.is_empty();
+        if !(complete && v.problem.is_none() && value.is_some() && v.flows.is_some()) {
+            flows = None;
+        }
+        if let Some(all) = flows.as_mut() {
+            for (day, amount) in v.flows.iter().flatten() {
+                match convert(*amount, base) {
+                    Some(a) => all.push((*day, a)),
+                    None => {
+                        flows = None;
+                        break;
+                    }
+                }
+            }
+        }
         tiles.push(PortfolioTile {
             id: p.meta.id,
             name: p.name,
@@ -94,8 +119,12 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
             avg_interest_percent: v.avg_interest_percent,
             max_deviation: v.max_deviation,
             needs_rebalance: v.needs_rebalance,
-            complete: v.missing_prices.is_empty() && v.missing_rates.is_empty(),
+            complete,
             has_problem: v.problem.is_some(),
+            money_return: v.money_return,
+            account_type: v.portfolio.account_type,
+            contributed_this_year: v.contributed_this_year,
+            base_currency: base.clone(),
             allocation: v
                 .positions
                 .iter()
@@ -116,6 +145,9 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
         avg_interest_percent: interest_sum
             .checked_div(interest_weight)
             .map(|a| a.round_dp(2)),
+        money_return: flows.and_then(|f| {
+            crate::returns::money_weighted(&f, total_value, chrono::Local::now().date_naive())
+        }),
         missing_rates: missing,
         portfolios: tiles,
     })
