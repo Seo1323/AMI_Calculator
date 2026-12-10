@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t, fmtMoney, fmtNumber, errorText } from '$lib/i18n/index.svelte';
+	import { t, fmtMoney, fmtNumber, fmtDay, errorText } from '$lib/i18n/index.svelte';
 	import { settings, widgetList } from '$lib/settings.svelte';
 	import { invoke, isTauri } from '$lib/tauri';
 	import { quotes } from '$lib/quotes.svelte';
@@ -8,7 +8,11 @@
 	import AllocationBar from '$lib/components/AllocationBar.svelte';
 	import RefreshQuotes from '$lib/components/RefreshQuotes.svelte';
 	import MoneyReturn from '$lib/components/MoneyReturn.svelte';
-	import { limitUsage } from '$lib/returns';
+	import ForecastChart from '$lib/components/ForecastChart.svelte';
+	import { limitUsage, realReturn } from '$lib/returns';
+	import { forecast } from '$lib/forecast';
+	import { bondEvents, addMonths } from '$lib/bond';
+	import { today } from '$lib/types';
 	import type { Dashboard, TaxYear } from '$lib/types';
 
 	let data = $state<Dashboard | null>(null);
@@ -37,6 +41,33 @@
 	const empty = $derived(data !== null && data.portfolios.length === 0);
 
 	const thisYear = new Date().getFullYear();
+
+	// Monthly plans, due ones first.
+	const plans = $derived(
+		(data?.portfolios ?? [])
+			.filter((p) => p.plan !== null)
+			.map((p) => ({ ...p, plan: p.plan! }))
+			.sort((a, b) => Number(b.plan.due) - Number(a.plan.due) || a.plan.nextDate.localeCompare(b.plan.nextDate))
+	);
+	// Plans in the dashboard currency add up to the projection's default monthly amount.
+	const planMonthly = $derived(plans.filter((p) => p.baseCurrency === data?.currency).reduce((s, p) => s + Number(p.plan.amount), 0));
+
+	const todayIso = today();
+	const soonLimit = addMonths(todayIso, 1) ?? todayIso;
+	const bondCalendar = $derived(bondEvents(data?.bonds ?? [], todayIso, settings.bondMonths));
+
+	const projection = $derived(
+		forecast({
+			start: Number(data?.totalValue ?? 0),
+			monthly: Number(settings.forecastMonthly) || 0,
+			years: Number(settings.forecastYears) || 1,
+			returnPercent: settings.forecastReal
+				? realReturn(Number(settings.forecastReturn) || 0, Number(settings.inflationPercent) || 0)
+				: Number(settings.forecastReturn) || 0,
+			volatilityPercent: Number(settings.forecastVolatility) || 0,
+			goal: Number(settings.forecastGoal) || 0
+		})
+	);
 	// IKE and IKZE limits: money put in this year by PLN portfolios of that kind (limits are per person).
 	const limits = $derived(
 		(['ike', 'ikze'] as const)
@@ -170,6 +201,99 @@
 						{/if}
 					</a>
 				{/each}
+			</section>
+				{:else if w.id === 'plan' && plans.length}
+			<section class="card stack">
+				<h2>{t('plan.title')}</h2>
+				{#each plans as p (p.id)}
+					<div class="plan-row">
+						<div class="plan-id">
+							<strong>{p.name}</strong>
+							{#if p.plan.due}
+								<span class="small warn-text">{t('plan.dueShort', { date: fmtDay(p.plan.nextDate) })}</span>
+							{:else}
+								<span class="muted small">{t('plan.next', { date: fmtDay(p.plan.nextDate) })}</span>
+							{/if}
+						</div>
+						<span class="num">{fmtMoney(p.plan.amount, p.baseCurrency)}</span>
+						<a class="btn" class:primary={p.plan.due} href={`/portfolio/${p.id}?plan=1`}>{t('plan.calculate')}</a>
+					</div>
+				{/each}
+			</section>
+				{:else if w.id === 'bonds' && data.bonds.length}
+			<section class="card stack">
+				<div class="section-head">
+					<h2>{t('bonds.title')}</h2>
+					<select bind:value={settings.bondMonths} aria-label={t('bonds.window')}>
+						{#each [3, 6, 12, 24, 60] as m (m)}<option value={m}>{t('bonds.months', { months: m })}</option>{/each}
+					</select>
+				</div>
+				{#if bondCalendar.length === 0}
+					<p class="muted">{t('bonds.none', { months: settings.bondMonths })}</p>
+				{/if}
+				<ul class="events">
+					{#each bondCalendar as e (`${e.index}-${e.date}-${e.kind}`)}
+						{@const b = data.bonds[e.index]}
+						<li class:soon={e.date <= soonLimit}>
+							<span class="num date">{fmtDay(e.date)}</span>
+							<span class="ev">
+								<strong>{e.symbol}</strong>
+								<span class="small" class:warn-text={e.kind === 'maturity' && e.date <= soonLimit} class:muted={!(e.kind === 'maturity' && e.date <= soonLimit)}>
+									{e.kind === 'maturity' ? t('bonds.maturity') : t('bonds.period')} · {b.portfolioName}
+								</span>
+							</span>
+							<span class="num small">{b.value === null ? '' : fmtMoney(b.value, data.currency)}</span>
+						</li>
+					{/each}
+				</ul>
+				<p class="muted small">{t('bonds.hint')}</p>
+			</section>
+				{:else if w.id === 'forecast' && data.portfolios.length}
+			<section class="card stack wide">
+				<div class="section-head">
+					<h2>{t('forecast.title')}</h2>
+					<label class="check small">
+						<input type="checkbox" bind:checked={settings.forecastReal} />
+						{t('forecast.real')}
+					</label>
+				</div>
+				<div class="row">
+					<label class="field">
+						{t('forecast.monthly', { currency: data.currency })}
+						<input type="number" inputmode="decimal" min="0" step="100" bind:value={settings.forecastMonthly} />
+					</label>
+					<label class="field">
+						{t('forecast.return')}
+						<input type="number" inputmode="decimal" min="-50" max="50" step="0.5" bind:value={settings.forecastReturn} />
+					</label>
+					<label class="field">
+						{t('forecast.volatility')}
+						<input type="number" inputmode="decimal" min="0" max="80" step="1" bind:value={settings.forecastVolatility} />
+					</label>
+					<label class="field">
+						{t('forecast.years')}
+						<input type="number" inputmode="numeric" min="1" max="60" step="1" bind:value={settings.forecastYears} />
+					</label>
+					<label class="field">
+						{t('forecast.goal', { currency: data.currency })}
+						<input type="number" inputmode="decimal" min="0" step="10000" bind:value={settings.forecastGoal} />
+					</label>
+				</div>
+				{#if planMonthly > 0 && planMonthly !== Number(settings.forecastMonthly)}
+					<button class="btn ghost small fit" onclick={() => (settings.forecastMonthly = planMonthly)}>
+						{t('forecast.usePlans', { amount: fmtMoney(planMonthly, data.currency) })}
+					</button>
+				{/if}
+				<ForecastChart years={projection.years} start={Number(data.totalValue)} goal={Number(settings.forecastGoal) || 0} currency={data.currency} />
+				{#if Number(settings.forecastGoal) > 0}
+					<p class="small">
+						{projection.goalMonths === null
+							? t('forecast.goalNotReached', { years: projection.years.length })
+							: t('forecast.goalIn', { years: Math.floor(projection.goalMonths / 12), months: projection.goalMonths % 12 })}
+						· {t('forecast.goalChance', { percent: fmtNumber((projection.goalChance ?? 0) * 100, 0) })}
+					</p>
+				{/if}
+				<p class="muted small">{t('forecast.hint')}</p>
 			</section>
 				{:else if w.id === 'limits' && limits.length}
 			<section class="card stack">
@@ -336,6 +460,34 @@
 	.pf-val .small {
 		font-family: inherit;
 		font-size: 0.85rem;
+	}
+	.plan-row,
+	.events li {
+		display: flex;
+		align-items: center;
+		gap: var(--space);
+		font-variant-numeric: tabular-nums;
+	}
+	.plan-id,
+	.ev {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.events {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.events .date {
+		min-width: 6.5rem;
+	}
+	.fit {
+		align-self: flex-start;
 	}
 	.limit {
 		display: flex;

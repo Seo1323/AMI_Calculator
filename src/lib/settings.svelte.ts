@@ -52,6 +52,16 @@ export interface Settings {
 	/** Yearly contribution limits in PLN (they change every year, so they are editable). */
 	ikeLimit: number;
 	ikzeLimit: number;
+	/** Dashboard projection: monthly contribution, expected yearly return and volatility (percent), years, goal. */
+	forecastMonthly: number;
+	forecastReturn: number;
+	forecastVolatility: number;
+	forecastYears: number;
+	forecastGoal: number;
+	/** Show the projection in today's money (return reduced by `inflationPercent`). */
+	forecastReal: boolean;
+	/** How far ahead the bond calendar looks, months. */
+	bondMonths: number;
 }
 
 export const ACCENTS = ['#0d8477', '#2f6fed', '#c2410c', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#475569'];
@@ -92,7 +102,14 @@ export const DEFAULTS: Settings = {
 	inflationPercent: 3,
 	// 2026 limits; the IKZE limit for the self-employed is higher (16 956 zł)
 	ikeLimit: 28260,
-	ikzeLimit: 11304
+	ikzeLimit: 11304,
+	forecastMonthly: 0,
+	forecastReturn: 6,
+	forecastVolatility: 15,
+	forecastYears: 20,
+	forecastGoal: 0,
+	forecastReal: true,
+	bondMonths: 12
 };
 
 const KEY = 'ami.settings.v1';
@@ -115,9 +132,12 @@ function sanitize(raw: unknown): Partial<Settings> {
 	oneOf('darkStyle', DARK_STYLES);
 	oneOf('contentWidth', CONTENT_WIDTHS);
 	if (out.perfMode !== undefined) out.perfMode = asPerfMode(out.perfMode);
-	for (const k of ['inflationPercent', 'ikeLimit', 'ikzeLimit'] as const) {
-		if (out[k] !== undefined && !(Number.isFinite(out[k]) && out[k] >= 0 && out[k] <= 1e9)) delete out[k];
+	for (const k of ['inflationPercent', 'ikeLimit', 'ikzeLimit', 'forecastMonthly', 'forecastVolatility', 'forecastGoal'] as const) {
+		if (out[k] !== undefined && !(Number.isFinite(out[k]) && out[k] >= 0 && out[k] <= 1e12)) delete out[k];
 	}
+	if (out.forecastReturn !== undefined && !(Number.isFinite(out.forecastReturn) && out.forecastReturn > -100 && out.forecastReturn <= 100)) delete out.forecastReturn;
+	if (out.forecastYears !== undefined && !(Number.isInteger(out.forecastYears) && out.forecastYears >= 1 && out.forecastYears <= 60)) delete out.forecastYears;
+	if (out.bondMonths !== undefined && ![3, 6, 12, 24, 60].includes(out.bondMonths)) delete out.bondMonths;
 	// Start pages of the removed budget/reports sections go back to the dashboard.
 	if (!['/', '/portfolio', '/rebalance'].includes(out.startPage ?? '/')) out.startPage = '/';
 	return out;
@@ -189,7 +209,7 @@ export function snapshotSettings(): Settings {
 	return $state.snapshot(settings) as Settings;
 }
 
-export const DASHBOARD_WIDGETS = ['netWorth', 'portfolios', 'limits', 'tax'] as const;
+export const DASHBOARD_WIDGETS = ['netWorth', 'portfolios', 'plan', 'limits', 'bonds', 'tax', 'forecast'] as const;
 export type WidgetId = (typeof DASHBOARD_WIDGETS)[number];
 
 /** Dashboard widgets in display order; unknown ids are dropped, missing ones appended. */

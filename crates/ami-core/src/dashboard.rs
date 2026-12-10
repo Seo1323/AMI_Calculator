@@ -40,6 +40,8 @@ pub struct PortfolioTile {
     /// Net money put in this calendar year, in the portfolio's own currency (IKE/IKZE limits are in PLN).
     pub contributed_this_year: Option<Decimal>,
     pub base_currency: Currency,
+    /// Monthly contribution plan (amount in `base_currency`).
+    pub plan: Option<portfolio::PlanStatus>,
     pub allocation: Vec<AllocationSlice>,
 }
 
@@ -56,6 +58,23 @@ pub struct Dashboard {
     /// Currencies that could not be converted (their amounts are left out).
     pub missing_rates: Vec<String>,
     pub portfolios: Vec<PortfolioTile>,
+    /// Bonds held in any portfolio, for the calendar of interest periods and maturities.
+    pub bonds: Vec<HeldBond>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldBond {
+    pub portfolio_id: Uuid,
+    pub portfolio_name: String,
+    pub symbol: String,
+    pub name: String,
+    pub quantity: Decimal,
+    /// In the dashboard currency, if known.
+    pub value: Option<Decimal>,
+    pub interest_percent: Option<Decimal>,
+    pub start_date: Option<chrono::NaiveDate>,
+    pub maturity_date: Option<chrono::NaiveDate>,
 }
 
 pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
@@ -80,6 +99,7 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
     let mut total_gain = Decimal::ZERO;
     let (mut interest_sum, mut interest_weight) = (Decimal::ZERO, Decimal::ZERO);
     let mut tiles = Vec::new();
+    let mut bonds = Vec::new();
     // All money put in, in the dashboard currency; None once any portfolio cannot be counted whole.
     let mut flows: Option<Vec<(chrono::NaiveDate, Decimal)>> = Some(Vec::new());
     let mut list = store.list::<Portfolio>()?;
@@ -111,6 +131,24 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
                 }
             }
         }
+        for pos in v.positions.iter().filter(|p| {
+            p.instrument.kind == crate::model::InstrumentKind::Bond && p.quantity > Decimal::ZERO
+        }) {
+            bonds.push(HeldBond {
+                portfolio_id: p.meta.id,
+                portfolio_name: p.name.clone(),
+                symbol: pos.instrument.symbol.clone(),
+                name: pos.instrument.name.clone(),
+                quantity: pos.quantity,
+                value: pos
+                    .value
+                    .and_then(|x| convert(x, base))
+                    .map(|x| x.round_dp(2)),
+                interest_percent: pos.instrument.interest_percent,
+                start_date: pos.instrument.start_date,
+                maturity_date: pos.instrument.maturity_date,
+            });
+        }
         tiles.push(PortfolioTile {
             id: p.meta.id,
             name: p.name,
@@ -125,6 +163,7 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
             account_type: v.portfolio.account_type,
             contributed_this_year: v.contributed_this_year,
             base_currency: base.clone(),
+            plan: v.plan,
             allocation: v
                 .positions
                 .iter()
@@ -150,6 +189,7 @@ pub fn build(store: &Store, currency: &Currency) -> Result<Dashboard> {
         }),
         missing_rates: missing,
         portfolios: tiles,
+        bonds,
     })
 }
 
@@ -174,6 +214,8 @@ mod tests {
                     base_currency: cur.clone(),
                     tolerance_percent: dec!(5),
                     account_type: AccountType::default(),
+                    plan_amount: None,
+                    plan_day: None,
                 })
                 .unwrap();
             let i = s
@@ -241,6 +283,8 @@ mod tests {
                 base_currency: pln.clone(),
                 tolerance_percent: dec!(5),
                 account_type: AccountType::default(),
+                plan_amount: None,
+                plan_day: None,
             })
             .unwrap();
         // 1000 at 6% + 3000 at 2% = 3% overall; the unrated ETF must not count.
@@ -310,6 +354,8 @@ mod tests {
                 base_currency: pln.clone(),
                 tolerance_percent: dec!(5),
                 account_type: AccountType::default(),
+                plan_amount: None,
+                plan_day: None,
             })
             .unwrap();
         let i = s

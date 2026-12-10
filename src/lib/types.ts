@@ -35,6 +35,28 @@ export interface Portfolio extends Meta {
 	baseCurrency: string;
 	tolerancePercent: string;
 	accountType: AccountType;
+	/** Monthly contribution plan: amount in the base currency and day of the month (1-28). */
+	planAmount?: string | null;
+	planDay?: number | null;
+}
+
+export interface PlanStatus {
+	amount: string;
+	nextDate: string;
+	due: boolean;
+}
+
+/** A bond held in some portfolio (dashboard calendar). */
+export interface HeldBond {
+	portfolioId: string;
+	portfolioName: string;
+	symbol: string;
+	name: string;
+	quantity: string;
+	value: string | null;
+	interestPercent: string | null;
+	startDate: string | null;
+	maturityDate: string | null;
 }
 
 export interface Trade extends Meta {
@@ -93,6 +115,7 @@ export interface PortfolioView {
 	moneyReturn: Irr | null;
 	/** Net money put in this calendar year (IKE/IKZE limit); null when a rate is missing. */
 	contributedThisYear: string | null;
+	plan: PlanStatus | null;
 	/** Set when the trade history is broken: the view is empty, but the trades can still be edited. */
 	problem: { code: string; message: string } | null;
 }
@@ -150,6 +173,7 @@ export interface PortfolioTile {
 	/** In the portfolio's own currency (`baseCurrency`). */
 	contributedThisYear: string | null;
 	baseCurrency: string;
+	plan: PlanStatus | null;
 	allocation: AllocationSlice[];
 }
 
@@ -161,6 +185,7 @@ export interface Dashboard {
 	moneyReturn: Irr | null;
 	missingRates: string[];
 	portfolios: PortfolioTile[];
+	bonds: HeldBond[];
 }
 
 export interface History {
