@@ -9,7 +9,8 @@ export function parseAmounts(text: string): string[] {
 	for (const part of text.split(';')) {
 		const s = part.replace(/[\s ]/g, '').replace(',', '.');
 		const n = Number(s);
-		if (s !== '' && Number.isFinite(n) && n > 0 && !out.some((o) => Number(o) === n)) out.push(s);
+		// plain decimals only: Number() would also take 0x10 and 1e3, which the backend rejects
+		if (/^\d*\.?\d+$/.test(s) && Number.isFinite(n) && n > 0 && !out.some((o) => Number(o) === n)) out.push(s);
 	}
 	return out.slice(0, MAX_AMOUNTS);
 }
