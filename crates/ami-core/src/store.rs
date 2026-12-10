@@ -74,6 +74,20 @@ impl Entity for Portfolio {
         require(
             self.tolerance_percent >= rust_decimal::Decimal::ZERO,
             "tolerance must not be negative",
+        )?;
+        require(
+            self.plan_amount
+                .is_none_or(|a| a > rust_decimal::Decimal::ZERO && a <= crate::money::MAX_AMOUNT),
+            "plan amount must be positive",
+        )?;
+        require(
+            self.plan_day.is_none_or(|d| (1..=28).contains(&d)),
+            "plan day must be between 1 and 28",
+        )?;
+        // one without the other would leave the plan silently off
+        require(
+            self.plan_amount.is_some() == self.plan_day.is_some(),
+            "a plan needs both an amount and a day",
         )
     }
 }
@@ -821,6 +835,8 @@ mod tests {
             base_currency: Currency::new("PLN").unwrap(),
             tolerance_percent: dec!(5.5),
             account_type: AccountType::default(),
+            plan_amount: None,
+            plan_day: None,
         }
     }
 

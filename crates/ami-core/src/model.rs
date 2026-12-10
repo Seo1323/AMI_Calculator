@@ -131,6 +131,12 @@ pub struct Portfolio {
     /// Missing in data saved before 0.5.1: an ordinary account.
     #[serde(default)]
     pub account_type: AccountType,
+    /// Regular contribution plan: amount put in every month, in the base currency.
+    #[serde(default)]
+    pub plan_amount: Option<Decimal>,
+    /// Day of the month the plan's contribution is due (1-28, so every month has it).
+    #[serde(default)]
+    pub plan_day: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

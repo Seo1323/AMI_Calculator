@@ -1,7 +1,7 @@
 // Run with: npm test  (Node strips the TypeScript types itself, no extra dependency)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMonths, remaining, bondSymbol, daysInMonth, termBetween, firstOfMonth, offerMonth, localDate, BOND_SERIES } from '../../src/lib/bond.ts';
+import { addMonths, remaining, bondSymbol, daysInMonth, termBetween, firstOfMonth, offerMonth, localDate, BOND_SERIES, bondEvents } from '../../src/lib/bond.ts';
 
 test('addMonths keeps the day when it exists', () => {
 	assert.equal(addMonths('2026-04-15', 120), '2036-04-15');
@@ -81,4 +81,32 @@ test('localDate is a local calendar day with no time of day, in any time zone', 
 	assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()], [2036, 10, 1, 0, 0]);
 	assert.equal(localDate('2026-02-30'), null);
 	assert.equal(localDate('nope'), null);
+});
+
+test('bond calendar: yearly periods before maturity, maturity in the window, sorted', () => {
+	const ev = bondEvents(
+		[
+			{ symbol: 'EDO1135', startDate: '2025-11-01', maturityDate: '2035-11-01' },
+			{ symbol: 'OTS0227', startDate: '2026-11-01', maturityDate: '2027-02-01' },
+			{ symbol: 'COI0328', startDate: '2024-03-15', maturityDate: '2028-03-15' },
+			{ symbol: 'X', startDate: null, maturityDate: null },
+			// a monthly-coupon series has no yearly period, an event today is still listed
+			{ symbol: 'DOR1228', startDate: '2026-12-20', maturityDate: '2028-12-20' },
+			{ symbol: 'ROR1226', startDate: '2025-12-10', maturityDate: '2026-12-10' }
+		],
+		'2026-12-10',
+		12
+	);
+	assert.deepEqual(
+		ev.map((e) => [e.date, e.kind, e.symbol]),
+		[
+			['2026-12-10', 'maturity', 'ROR1226'],
+			['2027-02-01', 'maturity', 'OTS0227'],
+			['2027-03-15', 'period', 'COI0328'],
+			['2027-11-01', 'period', 'EDO1135']
+		]
+	);
+	// the anniversary that is the maturity day is only the maturity
+	const last = bondEvents([{ symbol: 'TOS1229', startDate: '2026-12-15', maturityDate: '2029-12-15' }], '2029-01-01', 12);
+	assert.deepEqual(last.map((e) => e.kind), ['maturity']);
 });

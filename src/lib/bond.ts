@@ -105,3 +105,39 @@ export function localDate(iso: string): Date | null {
 	const p = parse(iso);
 	return p ? new Date(p.y, p.m - 1, p.d) : null;
 }
+
+/** Series whose interest period is a year: a new period starts (new rate or capitalization) on each anniversary. */
+const YEARLY = ['DOS', 'TOS', 'COI', 'ROS', 'EDO', 'ROD'];
+
+export interface BondEvent {
+	date: string;
+	kind: 'period' | 'maturity';
+	symbol: string;
+	/** Which bond the event belongs to, for the caller's own data. */
+	index: number;
+}
+
+/**
+ * Interest-period anniversaries and maturities of held bonds from `todayIso` up to `months` ahead, by date.
+ * A bond without dates is skipped; the series is read from the symbol (EDO0436 -> EDO).
+ */
+export function bondEvents(
+	bonds: { symbol: string; startDate: string | null; maturityDate: string | null }[],
+	todayIso: string,
+	months = 12
+): BondEvent[] {
+	const until = addMonths(todayIso, months);
+	if (!until) return [];
+	const out: BondEvent[] = [];
+	bonds.forEach((b, index) => {
+		const end = b.maturityDate && parse(b.maturityDate) ? b.maturityDate : null;
+		if (end && end >= todayIso && end <= until) out.push({ date: end, kind: 'maturity', symbol: b.symbol, index });
+		if (!b.startDate || !parse(b.startDate) || !YEARLY.includes(b.symbol.slice(0, 3).toUpperCase())) return;
+		for (let k = 1; k <= 50; k++) {
+			const d = addMonths(b.startDate, 12 * k)!;
+			if (d > until || (end && d >= end)) break;
+			if (d >= todayIso) out.push({ date: d, kind: 'period', symbol: b.symbol, index });
+		}
+	});
+	return out.sort((a, b) => a.date.localeCompare(b.date) || a.symbol.localeCompare(b.symbol));
+}

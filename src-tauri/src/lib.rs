@@ -546,6 +546,8 @@ mod tests {
                 base_currency: Currency::new("PLN").unwrap(),
                 tolerance_percent: dec!(5),
                 account_type: AccountType::default(),
+                plan_amount: None,
+                plan_day: None,
             })
             .unwrap();
     }

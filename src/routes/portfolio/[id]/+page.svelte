@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { ask } from '$lib/confirm';
-	import { t, fmtMoney, fmtNumber, errorText } from '$lib/i18n/index.svelte';
+	import { t, fmtMoney, fmtNumber, fmtDay, errorText } from '$lib/i18n/index.svelte';
 	import { db } from '$lib/db';
 	import { invoke, isTauri, type Mode, type RebalanceResult } from '$lib/tauri';
 	import DateInput from '$lib/components/DateInput.svelte';
@@ -39,7 +40,7 @@
 
 	// Portfolio name / tolerance
 	let editingDetails = $state(false);
-	let detailsForm = $state({ name: '', tolerance: '', accountType: 'regular' as AccountType });
+	let detailsForm = $state({ name: '', tolerance: '', accountType: 'regular' as AccountType, planAmount: '', planDay: 10 });
 
 	// Rebalance
 	let mode: Mode = $state('buyOnly');
@@ -123,7 +124,13 @@
 
 	function startEditDetails() {
 		if (!view) return;
-		detailsForm = { name: view.portfolio.name, tolerance: view.portfolio.tolerancePercent, accountType: view.portfolio.accountType };
+		detailsForm = {
+			name: view.portfolio.name,
+			tolerance: view.portfolio.tolerancePercent,
+			accountType: view.portfolio.accountType,
+			planAmount: view.portfolio.planAmount ?? '',
+			planDay: view.portfolio.planDay ?? 10
+		};
 		editingDetails = true;
 	}
 
@@ -134,7 +141,12 @@
 				...view.portfolio,
 				name: detailsForm.name.trim(),
 				tolerancePercent: toDecimal(detailsForm.tolerance),
-				accountType: detailsForm.accountType
+				accountType: detailsForm.accountType,
+				// an empty amount switches the plan off; anything else is checked by the backend (an
+				// unreadable or non-positive amount is an error, not a silently removed plan)
+				...(detailsForm.planAmount.trim() === ''
+					? { planAmount: null, planDay: null }
+					: { planAmount: toDecimal(detailsForm.planAmount), planDay: detailsForm.planDay })
 			});
 			editingDetails = false;
 			result = null;
@@ -175,6 +187,22 @@
 		run(async () => {
 			result = await invoke<RebalanceResult>('portfolio_rebalance', { id, contribution: toDecimal(contribution), mode });
 		});
+
+	// The plan's contribution, bought only (a plan adds money, it does not sell), shown at once.
+	function usePlan(amount: string) {
+		contribution = amount;
+		mode = 'buyOnly';
+		calculate().then(() => document.getElementById('rebalance')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+	}
+	// Coming from the dashboard's "calculate purchases": run it once the view is there.
+	let planOpened = false;
+	$effect(() => {
+		if (view?.plan && !planOpened && page.url.searchParams.get('plan') === '1') {
+			planOpened = true;
+			const amount = view.plan.amount;
+			untrack(() => usePlan(amount)); // the calculation reads the form, which must not re-run this effect
+		}
+	});
 
 	// What-if: the same read-only rebalance for several deposits at once, nothing is saved.
 	let compareText = $state('500; 1000; 2000; 5000');
@@ -234,6 +262,16 @@
 								oninput={(e) => (detailsForm.tolerance = e.currentTarget.value)}
 							/>
 						</label>
+						<label class="field">
+							{t('plan.amount', { currency })}
+							<input inputmode="decimal" placeholder="0" bind:value={detailsForm.planAmount} />
+						</label>
+						<label class="field">
+							{t('plan.day')}
+							<select bind:value={detailsForm.planDay}>
+								{#each Array.from({ length: 28 }, (_, i) => i + 1) as d (d)}<option value={d}>{d}</option>{/each}
+							</select>
+						</label>
 						<button class="btn primary" disabled={!detailsForm.name.trim()} onclick={saveDetails}>{t('common.save')}</button>
 						<button class="btn" onclick={() => (editingDetails = false)}>{t('common.cancel')}</button>
 					</div>
@@ -246,7 +284,16 @@
 					</h1>
 					<div class="muted small">
 						{t(`account.${view.portfolio.accountType}` as Parameters<typeof t>[0])} · {t('portfolio.tolerance')}: {fmtNumber(view.portfolio.tolerancePercent)}
+						{#if view.plan}
+							· {t('plan.summary', { amount: fmtMoney(view.plan.amount, currency), day: view.portfolio.planDay ?? '' })}
+						{/if}
 					</div>
+					{#if view.plan?.due}
+						<div class="notice warn plan-due">
+							{t('plan.due', { amount: fmtMoney(view.plan.amount, currency), date: fmtDay(view.plan.nextDate) })}
+							<button class="btn" onclick={() => usePlan(view!.plan!.amount)}>{t('plan.calculate')}</button>
+						</div>
+					{/if}
 				{/if}
 				<div class="big">{fmtMoney(view.totalValue, currency)}</div>
 			</div>
@@ -380,7 +427,7 @@
 		</section>
 
 		<!-- Rebalance -->
-		<section class="card stack">
+		<section class="card stack" id="rebalance">
 			<h2>{t('pf.rebalance')}</h2>
 			<p class="muted small">{t('pf.rebalanceHint')}</p>
 			<div class="row">
@@ -568,6 +615,13 @@
 		font-weight: 600;
 		letter-spacing: -0.03em;
 		font-variant-numeric: tabular-nums;
+	}
+	.plan-due {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
+		margin-top: 0.4rem;
 	}
 	.kpis {
 		display: flex;
