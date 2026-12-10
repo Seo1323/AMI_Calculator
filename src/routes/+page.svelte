@@ -7,7 +7,9 @@
 	import { lean } from '$lib/balance';
 	import AllocationBar from '$lib/components/AllocationBar.svelte';
 	import RefreshQuotes from '$lib/components/RefreshQuotes.svelte';
-	import type { Dashboard } from '$lib/types';
+	import MoneyReturn from '$lib/components/MoneyReturn.svelte';
+	import { limitUsage } from '$lib/returns';
+	import type { Dashboard, TaxYear } from '$lib/types';
 
 	let data = $state<Dashboard | null>(null);
 	let error = $state('');
@@ -33,6 +35,35 @@
 	const leanOf = (p: Dashboard['portfolios'][number]) =>
 		lean(p.allocation.map((a) => ({ current: Number(a.currentPercent), target: Number(a.targetPercent) })));
 	const empty = $derived(data !== null && data.portfolios.length === 0);
+
+	const thisYear = new Date().getFullYear();
+	// IKE and IKZE limits: money put in this year by PLN portfolios of that kind (limits are per person).
+	const limits = $derived(
+		(['ike', 'ikze'] as const)
+			.map((type) => {
+				const tiles = (data?.portfolios ?? []).filter((p) => p.accountType === type && p.baseCurrency === 'PLN');
+				return {
+					type,
+					has: tiles.length > 0,
+					used: tiles.reduce((sum, p) => sum + Number(p.contributedThisYear ?? 0), 0),
+					limit: type === 'ike' ? settings.ikeLimit : settings.ikzeLimit
+				};
+			})
+			.filter((l) => l.has)
+	);
+
+	// PIT-38: this year and the one before (the return for the past year is filed by 30 April).
+	const taxYears = $derived(data?.portfolios.some((p) => p.accountType === 'regular') ? [thisYear, thisYear - 1] : []);
+	let taxYearChosen = $state(thisYear);
+	let tax = $state<TaxYear | null>(null);
+	$effect(() => {
+		void quotes.version;
+		const year = taxYearChosen;
+		if (!isTauri() || !taxYears.length) return;
+		invoke<TaxYear>('tax_year', { year })
+			.then((y) => (tax = y))
+			.catch((e) => (error = errorText(e)));
+	});
 </script>
 
 <div class="stack">
@@ -73,6 +104,9 @@
 					<dt>{t('dashboard.gain')}</dt>
 					<dd class:pos={Number(data.totalGain) > 0} class:neg={Number(data.totalGain) < 0}>{fmtMoney(data.totalGain, data.currency)}</dd>
 				</div>
+				{#if data.moneyReturn}
+					<div class="ret"><MoneyReturn irr={data.moneyReturn} /></div>
+				{/if}
 				{#if data.avgInterestPercent !== null}
 					<div>
 						<dt>{t('portfolio.avgInterest')}</dt>
@@ -132,6 +166,59 @@
 						{/if}
 					</a>
 				{/each}
+			</section>
+				{:else if w.id === 'limits' && limits.length}
+			<section class="card stack">
+				<h2>{t('limits.title', { year: thisYear })}</h2>
+				{#each limits as l (l.type)}
+					{@const u = limitUsage(l.used, l.limit)}
+					<div class="limit">
+						<div class="limit-top">
+							<strong>{t(`account.${l.type}`)}</strong>
+							<span class="num">{fmtMoney(l.used, 'PLN')} / {fmtMoney(l.limit, 'PLN')}</span>
+						</div>
+						<div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(u.percent)} aria-label={t(`account.${l.type}`)}>
+							<span style:width={`${u.percent}%`}></span>
+						</div>
+						<span class="muted small">{t('limits.left', { amount: fmtMoney(u.left, 'PLN') })}</span>
+					</div>
+				{/each}
+				<p class="muted small">{t('limits.hint')}</p>
+			</section>
+				{:else if w.id === 'tax' && taxYears.length}
+			<section class="card stack">
+				<div class="section-head">
+					<h2>{t('tax.title')}</h2>
+					<select bind:value={taxYearChosen} aria-label={t('tax.year')}>
+						{#each taxYears as y (y)}<option value={y}>{y}</option>{/each}
+					</select>
+				</div>
+				{#if tax}
+					{#if tax.rows.length === 0}
+						<p class="muted">{t('tax.none')}</p>
+					{:else}
+						<dl class="split">
+							<div><dt>{t('tax.revenue')}</dt><dd>{fmtMoney(tax.revenue, 'PLN')}</dd></div>
+							<div><dt>{t('tax.cost')}</dt><dd>{fmtMoney(tax.cost, 'PLN')}</dd></div>
+							<div>
+								<dt>{Number(tax.income) < 0 ? t('tax.loss') : t('tax.income')}</dt>
+								<dd class:pos={Number(tax.income) > 0} class:neg={Number(tax.income) < 0}>{fmtMoney(tax.income, 'PLN')}</dd>
+							</div>
+							<div><dt>{t('tax.tax')}</dt><dd>{fmtMoney(tax.tax, 'PLN')}</dd></div>
+						</dl>
+						{#if tax.rows.length > 1}
+							<ul class="tax-rows">
+								{#each tax.rows as r (r.portfolioId)}
+									<li><span>{r.name}</span><span class="num" class:pos={Number(r.income) > 0} class:neg={Number(r.income) < 0}>{fmtMoney(r.income, 'PLN')}</span></li>
+								{/each}
+							</ul>
+						{/if}
+					{/if}
+					{#if tax.foreign}<p class="notice warn small">{t('tax.foreign')}</p>{/if}
+					{#if tax.missingRates.length}<p class="notice warn small">{t('dashboard.missingRates', { list: tax.missingRates.join(', ') })}</p>{/if}
+					{#if tax.problems.length}<p class="notice warn small">{t('tax.problems', { list: tax.problems.join(', ') })}</p>{/if}
+					<p class="muted small">{t('tax.hint')}</p>
+				{/if}
 			</section>
 				{/if}
 			{/each}
@@ -241,6 +328,49 @@
 	.pf-val .small {
 		font-family: inherit;
 		font-size: 0.85rem;
+	}
+	.limit {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+	.limit-top,
+	.tax-rows li {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--space);
+		font-variant-numeric: tabular-nums;
+	}
+	.meter {
+		height: 0.55rem;
+		border-radius: 999px;
+		background: var(--border);
+		overflow: hidden;
+	}
+	.meter span {
+		display: block;
+		height: 100%;
+		background: var(--accent);
+		border-radius: inherit;
+	}
+	.tax-rows {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.ret {
+		display: flex;
+		flex-direction: column;
+	}
+	.ret :global(strong) {
+		font-size: 1.15rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.ret :global(.muted:first-child) {
+		font-size: 0.8rem;
 	}
 	.warn-text {
 		color: var(--warning);

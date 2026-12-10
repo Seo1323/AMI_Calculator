@@ -13,6 +13,8 @@
 	import RefreshQuotes from '$lib/components/RefreshQuotes.svelte';
 	import { quotes as quoteState } from '$lib/quotes.svelte';
 	import BalanceGlyph from '$lib/components/BalanceGlyph.svelte';
+	import MoneyReturn from '$lib/components/MoneyReturn.svelte';
+	import { settings } from '$lib/settings.svelte';
 	import { lean } from '$lib/balance';
 	import RebalanceResultView from '$lib/components/RebalanceResultView.svelte';
 	import { parseAmounts, summarize, type Summary } from '$lib/whatif';
@@ -45,6 +47,10 @@
 	let result = $state<RebalanceResult | null>(null);
 
 	const currency = $derived(view?.portfolio.baseCurrency ?? 'PLN');
+	// The IKE/IKZE limits are in PLN, so they are compared only with a PLN portfolio.
+	const limit = $derived(
+		currency !== 'PLN' ? null : view?.portfolio.accountType === 'ike' ? settings.ikeLimit : view?.portfolio.accountType === 'ikze' ? settings.ikzeLimit : null
+	);
 	const bySymbol = $derived(Object.fromEntries(instruments.map((i) => [i.id, i])));
 	const symbol = (instrumentId: string) => bySymbol[instrumentId]?.symbol ?? '?';
 	const moneyKind = $derived(bySymbol[tradeForm.instrumentId]?.kind);
@@ -251,6 +257,16 @@
 						{fmtMoney(view.totalGain, currency)}
 					</strong>
 				</div>
+				{#if view.moneyReturn}
+					<div><MoneyReturn irr={view.moneyReturn} /></div>
+				{/if}
+				{#if limit !== null && view.contributedThisYear !== null}
+					<div title={t('limits.hint')}>
+						<span class="muted">{t('limits.used', { year: new Date().getFullYear() })}</span>
+						<strong>{fmtMoney(view.contributedThisYear, currency)}</strong>
+						<span class="muted small">{t('limits.of', { limit: fmtMoney(limit, 'PLN') })}</span>
+					</div>
+				{/if}
 				{#if view.avgInterestPercent !== null}
 					<div>
 						<span class="muted">{t('portfolio.avgInterest')}</span>

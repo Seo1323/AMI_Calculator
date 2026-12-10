@@ -1,8 +1,8 @@
 //! Portfolio state derived from trades, prices and exchange rates.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -20,14 +20,50 @@ const HUNDRED: Decimal = Decimal::ONE_HUNDRED;
 #[serde(rename_all = "camelCase")]
 pub struct Holding {
     pub quantity: Decimal,
-    /// Remaining cost basis (average-cost method) incl. fees, in instrument currency.
+    /// Remaining cost basis (FIFO: the cost of the lots still held) incl. buy fees, in instrument currency.
     pub cost: Decimal,
-    /// Realised gain/loss from sells, in instrument currency.
+    /// Realised gain/loss from sells (FIFO, sell fees deducted), in instrument currency.
     pub realized: Decimal,
+    /// Purchase lots still held, oldest first: (units, their cost incl. buy fee).
+    #[serde(skip)]
+    pub lots: VecDeque<(Decimal, Decimal)>,
+}
+
+impl Holding {
+    /// Cost of the oldest `units` held (what a FIFO sale of them would take out), in instrument currency.
+    pub fn fifo_cost(&self, units: Decimal) -> Decimal {
+        let mut left = units;
+        let mut cost = Decimal::ZERO;
+        for (q, c) in &self.lots {
+            if left <= Decimal::ZERO {
+                break;
+            }
+            let take = left.min(*q);
+            cost += if take == *q { *c } else { *c * take / *q };
+            left -= take;
+        }
+        cost
+    }
+}
+
+/// One sale with its FIFO cost, for the yearly tax summary (instrument currency).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sale {
+    pub instrument_id: Uuid,
+    pub date: NaiveDate,
+    /// Units x price.
+    pub proceeds: Decimal,
+    /// FIFO cost of the units sold (incl. their buy fees) plus the sell fee.
+    pub cost: Decimal,
 }
 
 /// Replays trades in date order. Fails if a sell exceeds the quantity held.
 pub fn holdings(trades: &[Trade]) -> Result<BTreeMap<Uuid, Holding>> {
+    replay(trades).map(|(h, _)| h)
+}
+
+/// Like [`holdings`], plus every sale with its FIFO cost (the method the Polish tax office uses).
+pub fn replay(trades: &[Trade]) -> Result<(BTreeMap<Uuid, Holding>, Vec<Sale>)> {
     let mut sorted: Vec<&Trade> = trades
         .iter()
         .filter(|t| t.meta.deleted_at.is_none())
@@ -36,6 +72,7 @@ pub fn holdings(trades: &[Trade]) -> Result<BTreeMap<Uuid, Holding>> {
     // earlier-entered sell of the same day look like an oversell.
     sorted.sort_by_key(|t| (t.date, t.side == TradeSide::Sell, t.meta.created_at));
     let mut map: BTreeMap<Uuid, Holding> = BTreeMap::new();
+    let mut sales = Vec::new();
     for t in sorted {
         // A zero-quantity trade changes nothing (and a sell of 0 would divide the cost by a zero quantity).
         if t.quantity.is_zero() {
@@ -48,8 +85,10 @@ pub fn holdings(trades: &[Trade]) -> Result<BTreeMap<Uuid, Holding>> {
         let h = map.entry(t.instrument_id).or_default();
         match t.side {
             TradeSide::Buy => {
+                let cost = t.quantity * t.price + t.fee;
                 h.quantity += t.quantity;
-                h.cost += t.quantity * t.price + t.fee;
+                h.cost += cost;
+                h.lots.push_back((t.quantity, cost));
             }
             TradeSide::Sell => {
                 if t.quantity > h.quantity {
@@ -57,18 +96,39 @@ pub fn holdings(trades: &[Trade]) -> Result<BTreeMap<Uuid, Holding>> {
                         date: t.date.to_string(),
                     });
                 }
-                let avg = h.cost / h.quantity;
-                let cost_out = avg * t.quantity;
-                h.realized += t.quantity * t.price - t.fee - cost_out;
+                let cost_out = h.fifo_cost(t.quantity);
+                let mut left = t.quantity;
+                while left > Decimal::ZERO {
+                    let Some((q, c)) = h.lots.front_mut() else {
+                        break;
+                    };
+                    if *q <= left {
+                        left -= *q;
+                        h.lots.pop_front();
+                    } else {
+                        *c -= *c * left / *q;
+                        *q -= left;
+                        left = Decimal::ZERO;
+                    }
+                }
+                let proceeds = t.quantity * t.price;
+                h.realized += proceeds - t.fee - cost_out;
                 h.cost -= cost_out;
                 h.quantity -= t.quantity;
                 if h.quantity.is_zero() {
                     h.cost = Decimal::ZERO;
+                    h.lots.clear();
                 }
+                sales.push(Sale {
+                    instrument_id: t.instrument_id,
+                    date: t.date,
+                    proceeds,
+                    cost: cost_out + t.fee,
+                });
             }
         }
     }
-    Ok(map)
+    Ok((map, sales))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,6 +241,14 @@ pub struct PortfolioView {
     pub interest_value: Decimal,
     /// Symbols valued at their purchase cost because no price was entered (bonds): an estimate.
     pub estimated_prices: Vec<String>,
+    /// Money-weighted return (XIRR) of everything put in, against today's value; None while a price or
+    /// rate is missing.
+    pub money_return: Option<crate::returns::Irr>,
+    /// Net money put in this calendar year (for the IKE/IKZE limit); None when a rate is missing.
+    pub contributed_this_year: Option<Decimal>,
+    /// Money put in per trade in base currency, for the dashboard's combined return.
+    #[serde(skip)]
+    pub flows: Vec<(NaiveDate, Decimal)>,
     /// Set when the trade history is broken (e.g. a sale above the quantity held, after merging two
     /// backups). The view is then empty, but the trades stay listed so the bad one can be removed.
     pub problem: Option<Problem>,
@@ -193,6 +261,8 @@ struct Inputs {
     targets: HashMap<Uuid, Decimal>,
     quotes: HashMap<Uuid, Quote>,
     fx: FxTable,
+    /// Money put in per trade in base currency (None: a rate is missing).
+    flows: Option<Vec<(NaiveDate, Decimal)>>,
 }
 
 fn load(store: &Store, portfolio_id: Uuid) -> Result<Inputs> {
@@ -224,7 +294,8 @@ fn load(store: &Store, portfolio_id: Uuid) -> Result<Inputs> {
             dividend_yield_percent: None,
         });
     }
-    let holdings = holdings(&store.trades_of(portfolio_id)?)?;
+    let trades = store.trades_of(portfolio_id)?;
+    let holdings = holdings(&trades)?;
     // Deleted (e.g. by a tombstone synced from another device) while still held: say so instead of
     // quietly dropping the position from every total.
     if let Some((id, _)) = holdings
@@ -259,9 +330,8 @@ fn load(store: &Store, portfolio_id: Uuid) -> Result<Inputs> {
             dividend_yield_percent: None,
         });
     }
+    let fx = store.fx_table()?;
     Ok(Inputs {
-        portfolio,
-        instruments,
         holdings,
         targets: store
             .targets_of(portfolio_id)?
@@ -269,7 +339,18 @@ fn load(store: &Store, portfolio_id: Uuid) -> Result<Inputs> {
             .map(|t| (t.instrument_id, t.target_percent))
             .collect(),
         quotes,
-        fx: store.fx_table()?,
+        flows: cash_flows(
+            &trades,
+            &instruments
+                .iter()
+                .map(|(id, i)| (*id, i.currency.clone()))
+                .collect(),
+            &fx,
+            &portfolio.base_currency,
+        ),
+        fx,
+        instruments,
+        portfolio,
     })
 }
 
@@ -339,6 +420,9 @@ fn broken_view(portfolio: Portfolio, e: &CoreError) -> PortfolioView {
         avg_interest_percent: None,
         interest_value: Decimal::ZERO,
         estimated_prices: Vec::new(),
+        money_return: None,
+        contributed_this_year: None,
+        flows: Vec::new(),
         problem: Some(Problem {
             code: e.code().into(),
             message: e.to_string(),
@@ -407,7 +491,14 @@ fn build_view(inp: Inputs) -> PortfolioView {
         .filter(|p| p.price_source.as_deref() == Some("cost"))
         .map(|p| p.instrument.symbol.clone())
         .collect();
+    let today = chrono::Local::now().date_naive();
+    let flows = inp.flows.clone().unwrap_or_default();
     PortfolioView {
+        money_return: complete
+            .then(|| crate::returns::money_weighted(&flows, total_value, today))
+            .flatten(),
+        contributed_this_year: inp.flows.as_ref().map(|f| contributed_in(f, today.year())),
+        flows,
         kind_shares,
         avg_interest_percent,
         interest_value,
@@ -423,6 +514,49 @@ fn build_view(inp: Inputs) -> PortfolioView {
         max_deviation,
         problem: None,
     }
+}
+
+/// Money put in per trade (buy: cost plus fee, sell: minus proceeds after fee), in `base`, in date order.
+/// shortcut: converted at today's rates, not those of the trade day (no historical FX); None when a rate
+/// or an instrument currency is missing.
+pub fn cash_flows(
+    trades: &[Trade],
+    currencies: &HashMap<Uuid, crate::money::Currency>,
+    fx: &FxTable,
+    base: &crate::money::Currency,
+) -> Option<Vec<(NaiveDate, Decimal)>> {
+    let mut sorted: Vec<&Trade> = trades
+        .iter()
+        .filter(|t| t.meta.deleted_at.is_none())
+        .collect();
+    sorted.sort_by_key(|t| t.date);
+    sorted
+        .into_iter()
+        .map(|t| {
+            let flow = match t.side {
+                TradeSide::Buy => t.quantity.checked_mul(t.price)? + t.fee,
+                TradeSide::Sell => -(t.quantity.checked_mul(t.price)? - t.fee),
+            };
+            let c = currencies.get(&t.instrument_id)?;
+            let m = fx.convert(&Money::new(flow, c.clone()), base).ok()?;
+            Some((t.date, m.amount))
+        })
+        .collect()
+}
+
+/// Net money put in during `year` (buys minus sales), never below zero: what counts against the yearly
+/// IKE/IKZE limit.
+/// shortcut: the app has no deposits, so the net of trades stands in for them (money sold and bought back
+/// in the same year is not counted twice, a sale in December rebought in January is); upgrade with a
+/// deposit record if that matters.
+pub fn contributed_in(flows: &[(NaiveDate, Decimal)], year: i32) -> Decimal {
+    flows
+        .iter()
+        .filter(|(d, _)| d.year() == year)
+        .map(|(_, v)| *v)
+        .sum::<Decimal>()
+        .max(Decimal::ZERO)
+        .round_dp(2)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -475,29 +609,21 @@ pub fn history(store: &Store, portfolio_id: Uuid) -> Result<History> {
         .into_iter()
         .map(|i| (i.meta.id, i.currency))
         .collect();
-    let fx = store.fx_table()?;
-    let mut trades = store.trades_of(portfolio_id)?;
-    trades.sort_by_key(|t| t.date);
+    let flows = cash_flows(
+        &store.trades_of(portfolio_id)?,
+        &currencies,
+        &store.fx_table()?,
+        &p.base_currency,
+    )
+    .unwrap_or_default();
     let mut invested: Vec<HistoryPoint> = Vec::new();
     let mut total = Decimal::ZERO;
-    for t in &trades {
-        let flow = match t.side {
-            TradeSide::Buy => t.quantity * t.price + t.fee,
-            TradeSide::Sell => -(t.quantity * t.price - t.fee),
-        };
-        let converted = currencies.get(&t.instrument_id).and_then(|c| {
-            fx.convert(&Money::new(flow, c.clone()), &p.base_currency)
-                .ok()
-        });
-        let Some(m) = converted else {
-            invested.clear();
-            break;
-        };
-        total += m.amount;
+    for (day, amount) in flows {
+        total += amount;
         match invested.last_mut() {
-            Some(last) if last.day == t.date => last.value = total.round_dp(2),
+            Some(last) if last.day == day => last.value = total.round_dp(2),
             _ => invested.push(HistoryPoint {
-                day: t.date,
+                day,
                 value: total.round_dp(2),
             }),
         }
@@ -545,12 +671,12 @@ pub fn rebalance(
 /// Polish capital gains tax rate on an ordinary account.
 const BELKA_PERCENT: Decimal = Decimal::from_parts(19, 0, 0, false, 0);
 
-/// Tax on the sales of a rebalance: gain = sold units x (price - average cost), losses netted against
-/// gains, 19% of a positive total on an ordinary account, nothing on IKE/IKZE.
-/// shortcut: average cost instead of the FIFO the tax office uses, buy fees in the cost but no sell
-/// fees, no losses carried over from earlier trades, and the cost of a foreign-currency position is
-/// converted at today's rate instead of the rate of the purchase day (currency gains and losses are
-/// ignored); upgrade if the estimate must match the PIT-38.
+/// Tax on the sales of a rebalance: gain = sale value - FIFO cost of the units sold (oldest lots first,
+/// as the tax office counts it), losses netted against gains, 19% of a positive total on an ordinary
+/// account, nothing on IKE/IKZE.
+/// shortcut: no sell fees, no losses carried over from earlier trades, and the cost of a foreign-currency
+/// position is converted at today's rate instead of the rate of the purchase day (currency gains and
+/// losses are ignored); upgrade if the estimate must match the PIT-38 to the grosz.
 fn sales_tax(inp: &Inputs, result: &RebalanceResult) -> rebalance::TaxEstimate {
     let mut gain = Decimal::ZERO;
     for p in result
@@ -564,18 +690,16 @@ fn sales_tax(inp: &Inputs, result: &RebalanceResult) -> rebalance::TaxEstimate {
         else {
             continue;
         };
+        let units = -p.units_to_trade;
         let (Some(price), Some(cost)) = (
             inp.price_in_base(id),
             inp.instruments
                 .get(&id)
-                .and_then(|i| inp.to_base(h.cost, &i.currency)),
+                .and_then(|i| inp.to_base(h.fifo_cost(units), &i.currency)),
         ) else {
             continue;
         };
-        let Some(avg) = cost.checked_div(h.quantity) else {
-            continue;
-        };
-        gain += -p.units_to_trade * (price - avg);
+        gain += units * price - cost;
     }
     let rate = match inp.portfolio.account_type {
         AccountType::Regular => BELKA_PERCENT,
@@ -586,6 +710,119 @@ fn sales_tax(inp: &Inputs, result: &RebalanceResult) -> rebalance::TaxEstimate {
         rate_percent: rate,
         tax: (gain.max(Decimal::ZERO) * rate / HUNDRED).round_dp(2),
     }
+}
+
+/// Sales of one ordinary account in one tax year, in PLN.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxRow {
+    pub portfolio_id: Uuid,
+    pub name: String,
+    pub sales: usize,
+    pub revenue: Decimal,
+    pub cost: Decimal,
+    pub income: Decimal,
+}
+
+/// Estimate of the PIT-38 lines for shares and funds sold in one year on ordinary accounts (IKE and IKZE
+/// are left out: selling there is not taxed).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxYear {
+    pub year: i32,
+    pub rows: Vec<TaxRow>,
+    /// Przychód: units sold x price.
+    pub revenue: Decimal,
+    /// Koszty: FIFO purchase cost incl. buy fees, plus sell fees.
+    pub cost: Decimal,
+    /// Dochód (negative: strata).
+    pub income: Decimal,
+    /// 19% of the income rounded to whole zloty, rounded to whole zloty.
+    pub tax: Decimal,
+    /// Some sale was in a foreign currency: converted at today's rate, not the NBP rate of the day before.
+    pub foreign: bool,
+    /// Currencies without a rate: their sales are left out.
+    pub missing_rates: Vec<String>,
+    /// Portfolios whose trade history is broken: left out.
+    pub problems: Vec<String>,
+}
+
+/// PIT-38 estimate for `year` across all ordinary accounts.
+/// shortcut: foreign sales at today's rate (no historical NBP rates), no losses carried over from earlier
+/// years; upgrade with stored NBP table A rates per trade day.
+pub fn tax_year(store: &Store, year: i32) -> Result<TaxYear> {
+    let pln = crate::money::Currency::new("PLN")?;
+    let fx = store.fx_table()?;
+    let currencies: HashMap<Uuid, crate::money::Currency> = store
+        .list::<Instrument>()?
+        .into_iter()
+        .map(|i| (i.meta.id, i.currency))
+        .collect();
+    let mut out = TaxYear {
+        year,
+        rows: Vec::new(),
+        revenue: Decimal::ZERO,
+        cost: Decimal::ZERO,
+        income: Decimal::ZERO,
+        tax: Decimal::ZERO,
+        foreign: false,
+        missing_rates: Vec::new(),
+        problems: Vec::new(),
+    };
+    let mut portfolios = store.list::<Portfolio>()?;
+    portfolios.sort_by(|a, b| a.name.cmp(&b.name));
+    for p in portfolios
+        .into_iter()
+        .filter(|p| p.account_type == AccountType::Regular)
+    {
+        let Ok((_, sales)) = replay(&store.trades_of(p.meta.id)?) else {
+            out.problems.push(p.name);
+            continue;
+        };
+        let (mut revenue, mut cost, mut count) = (Decimal::ZERO, Decimal::ZERO, 0);
+        for sale in sales.iter().filter(|s| s.date.year() == year) {
+            let Some(c) = currencies.get(&sale.instrument_id) else {
+                continue;
+            };
+            let conv = |a: Decimal| {
+                fx.convert(&Money::new(a, c.clone()), &pln)
+                    .ok()
+                    .map(|m| m.amount)
+            };
+            let (Some(r), Some(k)) = (conv(sale.proceeds), conv(sale.cost)) else {
+                if !out.missing_rates.contains(&c.to_string()) {
+                    out.missing_rates.push(c.to_string());
+                }
+                continue;
+            };
+            out.foreign |= *c != pln;
+            revenue += r;
+            cost += k;
+            count += 1;
+        }
+        if count == 0 {
+            continue;
+        }
+        out.revenue += revenue;
+        out.cost += cost;
+        out.rows.push(TaxRow {
+            portfolio_id: p.meta.id,
+            name: p.name,
+            sales: count,
+            revenue: revenue.round_dp(2),
+            cost: cost.round_dp(2),
+            income: (revenue - cost).round_dp(2),
+        });
+    }
+    out.income = (out.revenue - out.cost).round_dp(2);
+    out.revenue = out.revenue.round_dp(2);
+    out.cost = out.cost.round_dp(2);
+    // Ordynacja podatkowa art. 63: under 50 groszy down, from 50 groszy up.
+    let zloty = |d: Decimal| {
+        d.round_dp_with_strategy(0, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+    };
+    out.tax = zloty(zloty(out.income.max(Decimal::ZERO)) * BELKA_PERCENT / HUNDRED);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -616,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    fn average_cost_and_realized_gain() {
+    fn sales_take_the_oldest_lots_first() {
         let a = Uuid::now_v7();
         let h = holdings(&[
             trade(a, 1, TradeSide::Buy, dec!(10), dec!(100)),
@@ -626,8 +863,26 @@ mod tests {
         .unwrap();
         let h = &h[&a];
         assert_eq!(h.quantity, dec!(15));
-        assert_eq!(h.cost, dec!(2250)); // avg 150
-        assert_eq!(h.realized, dec!(750)); // 5 * (300 - 150)
+        assert_eq!(h.cost, dec!(2500)); // 5 x 100 left of the first lot + 10 x 200
+        assert_eq!(h.realized, dec!(1000)); // 5 x (300 - 100); the average cost would say 750
+        // The next 10 units sold cost 5 x 100 + 5 x 200.
+        assert_eq!(h.fifo_cost(dec!(10)), dec!(1500));
+    }
+
+    #[test]
+    fn a_sale_across_lots_with_fees_is_listed_for_the_tax_summary() {
+        let a = Uuid::now_v7();
+        let mut b1 = trade(a, 1, TradeSide::Buy, dec!(4), dec!(10));
+        b1.fee = dec!(2); // lot 1: 4 units for 42
+        let b2 = trade(a, 2, TradeSide::Buy, dec!(4), dec!(20)); // lot 2: 4 units for 80
+        let mut s = trade(a, 3, TradeSide::Sell, dec!(6), dec!(30));
+        s.fee = dec!(3);
+        let (h, sales) = replay(&[b1, b2, s]).unwrap();
+        // 42 + half of 80 = 82 of cost, plus the 3 sell fee
+        assert_eq!(sales.len(), 1);
+        assert_eq!((sales[0].proceeds, sales[0].cost), (dec!(180), dec!(85)));
+        assert_eq!(h[&a].realized, dec!(95));
+        assert_eq!((h[&a].quantity, h[&a].cost), (dec!(2), dec!(40)));
     }
 
     #[test]
@@ -1490,5 +1745,91 @@ mod tests {
         // Buying realizes nothing.
         let t = sales_tax(&inp, &selling(&[(f.etf.meta.id, dec!(3))]));
         assert_eq!((t.realized_gain, t.tax), (dec!(0), dec!(0)));
+    }
+
+    #[test]
+    fn tax_year_sums_fifo_sales_of_ordinary_accounts_only() {
+        let f = fixture();
+        // the fixture: ordinary account, ETF in EUR bought on 2026-01-01 (10 x 100 EUR)
+        f.store
+            .set_fx_rate(&FxRate {
+                currency: Currency::new("EUR").unwrap(),
+                rate_pln: dec!(4),
+                source: "manual".into(),
+                fetched_at: Utc::now(),
+            })
+            .unwrap();
+        let mut sell = trade(f.etf.meta.id, 20, TradeSide::Sell, dec!(4), dec!(150.13));
+        sell.portfolio_id = f.portfolio.meta.id;
+        sell.fee = dec!(1);
+        f.store.save_trade(sell).unwrap();
+        // the same sale on an IKE is not taxed
+        let mut ike = f.portfolio.clone();
+        ike.meta = Meta::new();
+        ike.account_type = AccountType::Ike;
+        let ike = f.store.save(ike).unwrap();
+        for (side, day) in [(TradeSide::Buy, 3), (TradeSide::Sell, 21)] {
+            let mut t = trade(f.etf.meta.id, day, side, dec!(1), dec!(100));
+            t.portfolio_id = ike.meta.id;
+            f.store.save_trade(t).unwrap();
+        }
+
+        let y = tax_year(&f.store, 2026).unwrap();
+        // revenue 4 x 150.13 x 4 = 2402.08, cost (4 x 100 + 1) x 4 = 1604, income 798.08 -> 798 x 19% = 151.62 -> 152
+        assert_eq!(y.rows.len(), 1);
+        assert_eq!(
+            (y.revenue, y.cost, y.income, y.tax),
+            (dec!(2402.08), dec!(1604), dec!(798.08), dec!(152))
+        );
+        assert!(y.foreign);
+        assert_eq!(tax_year(&f.store, 2025).unwrap().rows.len(), 0);
+    }
+
+    #[test]
+    fn contributions_count_the_net_of_one_year_never_below_zero() {
+        let d = |m, day| NaiveDate::from_ymd_opt(2026, m, day).unwrap();
+        let flows = [
+            (NaiveDate::from_ymd_opt(2025, 12, 1).unwrap(), dec!(5000)),
+            (d(1, 5), dec!(1000)),
+            (d(3, 1), dec!(-300)),
+            (d(6, 1), dec!(2000)),
+        ];
+        assert_eq!(contributed_in(&flows, 2026), dec!(2700));
+        assert_eq!(contributed_in(&[(d(1, 1), dec!(-50))], 2026), dec!(0));
+    }
+
+    #[test]
+    fn a_fully_valued_portfolio_reports_its_money_weighted_return() {
+        let f = fixture();
+        f.store
+            .set_fx_rate(&FxRate {
+                currency: Currency::new("EUR").unwrap(),
+                rate_pln: dec!(4),
+                source: "manual".into(),
+                fetched_at: Utc::now(),
+            })
+            .unwrap();
+        f.store
+            .set_quote(&quote(f.etf.meta.id, dec!(120), "EUR"))
+            .unwrap();
+        // the BTC target needs a price too, or the valuation is incomplete
+        f.store
+            .set_quote(&quote(f.btc.meta.id, dec!(1), "PLN"))
+            .unwrap();
+        let v = view(&f.store, f.portfolio.meta.id).unwrap();
+        let r = v.money_return.expect("valued portfolio has a return");
+        assert!(r.percent > dec!(0), "{r:?}");
+        assert_eq!(v.flows.len(), 1);
+        // without the rate there is no return
+        let f2 = fixture();
+        f2.store
+            .set_quote(&quote(f2.etf.meta.id, dec!(120), "EUR"))
+            .unwrap();
+        assert!(
+            view(&f2.store, f2.portfolio.meta.id)
+                .unwrap()
+                .money_return
+                .is_none()
+        );
     }
 }

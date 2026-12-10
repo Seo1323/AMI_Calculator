@@ -352,6 +352,25 @@
 	</section>
 
 	<section class="card stack">
+		<h2>{t('settings.finance')}</h2>
+		<p class="muted">{t('settings.finance.hint')}</p>
+		<div class="row">
+			<label class="field">
+				{t('settings.inflation')}
+				<input type="number" inputmode="decimal" min="0" max="100" step="0.1" bind:value={settings.inflationPercent} />
+			</label>
+			<label class="field">
+				{t('settings.ikeLimit')}
+				<input type="number" inputmode="numeric" min="0" step="1" bind:value={settings.ikeLimit} />
+			</label>
+			<label class="field">
+				{t('settings.ikzeLimit')}
+				<input type="number" inputmode="numeric" min="0" step="1" bind:value={settings.ikzeLimit} />
+			</label>
+		</div>
+	</section>
+
+	<section class="card stack">
 		<h2>{t('settings.dashboard')}</h2>
 		<p class="muted">{t('settings.dashboard.hint')}</p>
 		<ul class="widgets">

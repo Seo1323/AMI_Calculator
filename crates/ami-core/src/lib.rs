@@ -12,6 +12,7 @@ pub mod money;
 pub mod portfolio;
 pub mod providers;
 pub mod rebalance;
+pub mod returns;
 pub mod seal;
 pub mod store;
 pub mod sync;
