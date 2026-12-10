@@ -39,7 +39,7 @@ const pl = {
 	'settings.autoRefresh': 'Pobieraj kursy automatycznie',
 	'settings.refreshMinutes': 'Co ile minut',
 	'settings.quotesHint': 'Źródła: NBP (kursy walut), Yahoo Finance (GPW i giełdy zagraniczne), CoinGecko (kryptowaluty). Aplikacja wysyła tam tylko symbole instrumentów, bez Twoich danych.',
-	'instruments.symbolHint.yahoo': 'Symbol z Yahoo Finance: GPW z końcówką .WA (PKN.WA, ETFBW20TR.WA), zagraniczne np. VWCE.DE, AAPL.',
+	'instruments.symbolHint.yahoo': 'Symbol z Yahoo Finance: GPW z końcówką .WA (PKN.WA, ETFBW20TR.WA), zagraniczne np. VWCE.DE, AAPL. Symbole z XTB (ISAC.UK, AAPL.US, MC.FR) też działają.',
 	'instruments.symbolHint.coinGecko': 'Identyfikator z CoinGecko, np. bitcoin, ethereum, solana.',
 	'instruments.symbolHint.manual': 'Dowolny symbol, cenę wpisujesz ręcznie.',
 	'portfolio.title': 'Portfele',

@@ -41,7 +41,7 @@ const es: Record<keyof typeof pl, string> = {
 	'settings.autoRefresh': 'Descargar cotizaciones automáticamente',
 	'settings.refreshMinutes': 'Intervalo (minutos)',
 	'settings.quotesHint': 'Fuentes: NBP (tipos de cambio), Yahoo Finance (bolsa de Varsovia y extranjeras), CoinGecko (cripto). Solo se envían los símbolos de los instrumentos, sin ningún dato tuyo.',
-	'instruments.symbolHint.yahoo': 'Símbolo de Yahoo Finance: bolsa de Varsovia con el sufijo .WA (PKN.WA, ETFBW20TR.WA); extranjeros, p. ej. VWCE.DE, AAPL.',
+	'instruments.symbolHint.yahoo': 'Símbolo de Yahoo Finance: bolsa de Varsovia con el sufijo .WA (PKN.WA, ETFBW20TR.WA); extranjeros, p. ej. VWCE.DE, AAPL. También sirven los símbolos de brókeres como XTB (ISAC.UK, AAPL.US, MC.FR).',
 	'instruments.symbolHint.coinGecko': 'ID de CoinGecko, p. ej. bitcoin, ethereum, solana.',
 	'instruments.symbolHint.manual': 'Cualquier símbolo; el precio lo introduces tú.',
 	'portfolio.title': 'Carteras',

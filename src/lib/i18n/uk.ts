@@ -41,7 +41,7 @@ const uk: Record<keyof typeof pl, string> = {
 	'settings.autoRefresh': 'Завантажувати котирування автоматично',
 	'settings.refreshMinutes': 'Інтервал (хв)',
 	'settings.quotesHint': 'Джерела: NBP (курси валют), Yahoo Finance (Варшавська та іноземні біржі), CoinGecko (крипто). Надсилаються лише символи інструментів, жодних ваших даних.',
-	'instruments.symbolHint.yahoo': 'Символ Yahoo Finance: Варшава з .WA (PKN.WA, ETFBW20TR.WA), іноземні, напр. VWCE.DE, AAPL.',
+	'instruments.symbolHint.yahoo': 'Символ Yahoo Finance: Варшава з .WA (PKN.WA, ETFBW20TR.WA), іноземні, напр. VWCE.DE, AAPL. Символи брокерів на кшталт XTB (ISAC.UK, AAPL.US, MC.FR) теж працюють.',
 	'instruments.symbolHint.coinGecko': 'Ідентифікатор CoinGecko, напр. bitcoin, ethereum, solana.',
 	'instruments.symbolHint.manual': 'Будь-який символ; ціну вводьте вручну.',
 	'portfolio.title': 'Портфелі',

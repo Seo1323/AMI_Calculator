@@ -41,7 +41,7 @@ const en: Record<keyof typeof pl, string> = {
 	'settings.autoRefresh': 'Download quotes automatically',
 	'settings.refreshMinutes': 'Every (minutes)',
 	'settings.quotesHint': 'Sources: NBP (exchange rates), Yahoo Finance (WSE and foreign exchanges), CoinGecko (crypto). Only instrument symbols are sent, none of your data.',
-	'instruments.symbolHint.yahoo': 'Yahoo Finance symbol: WSE with .WA (PKN.WA, ETFBW20TR.WA), foreign e.g. VWCE.DE, AAPL.',
+	'instruments.symbolHint.yahoo': 'Yahoo Finance symbol: WSE with .WA (PKN.WA, ETFBW20TR.WA), foreign e.g. VWCE.DE, AAPL. Broker symbols such as XTB’s (ISAC.UK, AAPL.US, MC.FR) work too.',
 	'instruments.symbolHint.coinGecko': 'CoinGecko id, e.g. bitcoin, ethereum, solana.',
 	'instruments.symbolHint.manual': 'Any symbol; you enter the price by hand.',
 	'portfolio.title': 'Portfolios',

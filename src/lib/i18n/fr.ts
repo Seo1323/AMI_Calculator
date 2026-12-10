@@ -41,7 +41,7 @@ const fr: Record<keyof typeof pl, string> = {
 	'settings.autoRefresh': 'Télécharger les cours automatiquement',
 	'settings.refreshMinutes': 'Intervalle (minutes)',
 	'settings.quotesHint': "Sources : NBP (taux de change), Yahoo Finance (Bourse de Varsovie et places étrangères), CoinGecko (crypto). Seuls les symboles des instruments sont envoyés, jamais vos données.",
-	'instruments.symbolHint.yahoo': 'Symbole Yahoo Finance : Bourse de Varsovie avec le suffixe .WA (PKN.WA, ETFBW20TR.WA), places étrangères par ex. VWCE.DE, AAPL.',
+	'instruments.symbolHint.yahoo': 'Symbole Yahoo Finance : Bourse de Varsovie avec le suffixe .WA (PKN.WA, ETFBW20TR.WA), places étrangères par ex. VWCE.DE, AAPL. Les symboles de courtiers comme XTB (ISAC.UK, AAPL.US, MC.FR) fonctionnent aussi.',
 	'instruments.symbolHint.coinGecko': 'Identifiant CoinGecko, par ex. bitcoin, ethereum, solana.',
 	'instruments.symbolHint.manual': 'Symbole libre ; vous saisissez le cours vous-même.',
 	'portfolio.title': 'Portefeuilles',
