@@ -2190,6 +2190,11 @@ mod tests {
         assert_eq!(dash.bonds.len(), 1);
         assert_eq!(dash.bonds[0].symbol, held.symbol);
         assert_eq!(dash.bonds[0].maturity_date, held.maturity_date);
+        assert_eq!(dash.bonds[0].start_date, held.start_date);
+        assert_eq!(dash.bonds[0].quantity, dec!(5));
+        assert_eq!(dash.bonds[0].portfolio_id, f.portfolio.meta.id);
+        // no quote: a bond is valued at its cost, 5 x 100 zł
+        assert_eq!(dash.bonds[0].value, Some(dec!(500)));
     }
 
     #[test]
